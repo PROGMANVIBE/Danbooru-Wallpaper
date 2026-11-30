@@ -26,7 +26,7 @@ import {
   Trash2,
 } from 'lucide-react';
 
-type FileKey = 'CHANGELOG.md' | 'README.md' | 'GLOSSARY.md' | 'danbooru_service.py' | 'index.html' | 'project.json' | 'build-release.yml';
+type FileKey = 'CHANGELOG.md' | 'README.md' | 'FAQs.md' | 'GLOSSARY.md' | 'danbooru_service.py' | 'index.html' | 'project.json' | 'build-release.yml';
 type ViewTab = 'code' | 'preview' | 'audit' | 'build';
 
 const FILE_LIST: { key: FileKey; path: string; label: string; desc: string }[] = [
@@ -55,6 +55,12 @@ const FILE_LIST: { key: FileKey; path: string; label: string; desc: string }[] =
     desc: 'v2.3.15 README documenting PyInstaller single-instance protection & duplicate-launch Settings window handoff, Windows 11 24H2+ HDMI hotplug recovery, SHELLDLL_DefView icon scale guard, and security hardening.',
   },
   {
+    key: 'FAQs.md',
+    path: '/updated_files/FAQs.md',
+    label: 'FAQs.md',
+    desc: 'Easy-to-understand Frequently Asked Questions covering purpose, open-source safety, Windows Smart App Control grey-screen troubleshooting, installation, display modes, multi-monitor hotplug, tag search, credentials, and gaming performance.',
+  },
+  {
     key: 'GLOSSARY.md',
     path: '/updated_files/GLOSSARY.md',
     label: 'GLOSSARY.md',
@@ -70,7 +76,7 @@ const FILE_LIST: { key: FileKey; path: string; label: string; desc: string }[] =
     key: 'build-release.yml',
     path: '/updated_files/build-release.yml',
     label: '.github/workflows/build-release.yml',
-    desc: 'GitHub Actions workflow that auto-detects the source directory (whether danbooru_service.py is in the repo root or public/updated_files/), builds DanbooruWallpaper.exe with PyInstaller, generates a SHA256 checksum, and attaches both to the GitHub Release.',
+    desc: 'GitHub Actions workflow that auto-detects the source directory (whether danbooru_service.py is in the repo root or public/updated_files/), builds DanbooruWallpaper.exe with PyInstaller, packages the 4 core build source files (danbooru_service.py, index.html, project.json, icon.ico) into DanbooruWallpaper-Source.zip, generates a SHA256 checksum, and attaches all three assets to the GitHub Release.',
   },
 ];
 

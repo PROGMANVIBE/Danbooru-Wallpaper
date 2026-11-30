@@ -64,7 +64,12 @@ jobs:
       - name: Build DanbooruWallpaper.exe with PyInstaller
         working-directory: ${{ steps.locate_src.outputs.dir }}
         run: |
-          python -m PyInstaller --noconfirm --noconsole --onefile --clean --name DanbooruWallpaper --icon="icon.ico" --add-data "index.html;." --add-data "project.json;." --add-data "GLOSSARY.md;." --add-data "icon.ico;." --hidden-import "webview" --hidden-import "pystray" --hidden-import "PIL" --hidden-import "curl_cffi" --collect-all "curl_cffi" danbooru_service.py
+          python -m PyInstaller --noconfirm --noconsole --onefile --clean --name DanbooruWallpaper --icon="icon.ico" --add-data "index.html;." --add-data "project.json;." --add-data "icon.ico;." --hidden-import "webview" --hidden-import "pystray" --hidden-import "PIL" --hidden-import "curl_cffi" --collect-all "curl_cffi" danbooru_service.py
+
+      - name: Package Source Files into ZIP
+        working-directory: ${{ steps.locate_src.outputs.dir }}
+        run: |
+          python -c "import os, zipfile; files = ['danbooru_service.py', 'index.html', 'project.json', 'icon.ico']; missing = [f for f in files if not os.path.isfile(f)]; assert not missing, f'Missing source files: {missing}'; os.makedirs('dist', exist_ok=True); zf = zipfile.ZipFile('dist/DanbooruWallpaper-Source.zip', 'w', zipfile.ZIP_DEFLATED); [zf.write(f, arcname=f) for f in files]; zf.close(); print('Packaged dist/DanbooruWallpaper-Source.zip:', files)"
 
       - name: Generate SHA256 Checksum
         working-directory: ${{ steps.locate_src.outputs.dir }}
@@ -78,12 +83,13 @@ jobs:
           path: |
             ${{ steps.locate_src.outputs.dir }}/dist/DanbooruWallpaper.exe
             ${{ steps.locate_src.outputs.dir }}/dist/DanbooruWallpaper.exe.sha256
+            ${{ steps.locate_src.outputs.dir }}/dist/DanbooruWallpaper-Source.zip
 
-      - name: Attach .exe to GitHub Release
+      - name: Attach .exe and Source ZIP to GitHub Release
         working-directory: ${{ steps.locate_src.outputs.dir }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           INPUT_TAG: ${{ github.event.inputs.target_tag }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
-          python -c "import os, subprocess, json; tag = os.environ.get('INPUT_TAG', '').strip() or os.environ.get('RELEASE_TAG', '').strip(); res = subprocess.run(['gh', 'release', 'list', '--limit', '1', '--json', 'tagName'], capture_output=True, text=True); tag = tag or (json.loads(res.stdout)[0]['tagName'] if res.returncode == 0 and json.loads(res.stdout or '[]') else ''); print(f'Target release tag: {tag}'); subprocess.run(['gh', 'release', 'upload', tag, 'dist/DanbooruWallpaper.exe', 'dist/DanbooruWallpaper.exe.sha256', '--clobber'], check=True) if tag else print('WARNING: No published GitHub Release found in this repo!')"
+          python -c "import os, subprocess, json; tag = os.environ.get('INPUT_TAG', '').strip() or os.environ.get('RELEASE_TAG', '').strip(); res = subprocess.run(['gh', 'release', 'list', '--limit', '1', '--json', 'tagName'], capture_output=True, text=True); tag = tag or (json.loads(res.stdout)[0]['tagName'] if res.returncode == 0 and json.loads(res.stdout or '[]') else ''); print(f'Target release tag: {tag}'); subprocess.run(['gh', 'release', 'upload', tag, 'dist/DanbooruWallpaper.exe', 'dist/DanbooruWallpaper.exe.sha256', 'dist/DanbooruWallpaper-Source.zip', '--clobber'], check=True) if tag else print('WARNING: No published GitHub Release found in this repo!')"
