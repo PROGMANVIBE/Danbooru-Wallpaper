@@ -8,14 +8,14 @@ A standalone Windows desktop wallpaper application (`v2.4.0`) that streams Danbo
 
 - **Four Customizable Display Modes**:
   - **Scrolling Slideshow**: Continuously scrolls media across your desktop in four directions (Left, Right, Up, or Down) with adjustable speed and spacing.
-  - **Polaroid**: Drops framed artwork with slimmer white borders and a dynamically scaled bottom-left **`By: <artist>`** caption (auto-fitted to prevent cut-off letters across all media dimensions) in a smooth stacking animation, automatically reducing shadows by 70% upon landing and baking landed static cards onto a backing canvas to conserve DOM, GPU, and RAM resources.
-  - **Fullscreen Slideshow**: Displays one artwork or video at a time matched to your monitor's orientation (landscape or portrait) with configurable duration and fade transitions.
-  - **Masonry**: Arranges uncropped media into a dynamic full-screen grid (**Mondrian** or zero-gap **Rows**) with a smooth **Cardboard Box Loading Screen**, adaptive tile counts (`4 – 36`), **Blur** or **Black** edge fills, and GPU-optimized 2D card turns.
-- **Multi-Monitor & Display Management**: Independently configure each connected display with its own display mode, tag search, hardware **V-Sync** or custom **Target FPS (`15 – 240`)**, and automatic **HDMI hotplug recovery** that preserves desktop icon scaling and coexists cleanly with desktop overlay tools like **Glass-Pane**.
-- **Color-Coded Tag Search, Saved Searches & Post Discovery**: Features live auto-suggestions, bookmarked tag combinations, and an interactive **Displayed Media Tags** viewer—all color-coded by official Danbooru tag categories (General, Artist, Copyright, Character, and Meta) with a direct **`Post #<id>`** link to open the source post in your browser.
-- **Smart Pause & Resource Conservation**: Pause individual screens, freeze the entire application, or enable automatic pause when a fullscreen game or video runs on a monitor—immediately halting background fetches, media preloads, video decoders, and animations.
-- **Live Telemetry & Activity Logs**: Includes a real-time **Resource Graph** for tracking application-only CPU, Memory, and GPU usage alongside a categorized event log with a built-in glossary (see [GLOSSARY.md](GLOSSARY.md)).
-- **System Tray Integration, Themes & Security**: Runs quietly in the Windows system tray with single-instance protection, Light and Dark interface themes, ephemeral cache-free media streaming, and local Windows DPAPI encryption for your Danbooru credentials.
+  - **Polaroid**: Drops framed artwork with an artist credit caption (`By: <artist>`) onto your desktop in a smooth stacking animation with adjustable size, rotation, and drop interval.
+  - **Fullscreen Slideshow**: Displays one artwork or video at a time matched to your monitor's orientation with configurable duration and fade transitions.
+  - **Masonry**: Arranges uncropped media into a dynamic full-screen grid (**Mondrian** or **Rows**) with customizable tile counts, edge fills (**Blur** or **Black**), and flip intervals.
+- **Multi-Monitor Support**: Independently configure each connected display with its own display mode, tag search, playback controls, **V-Sync** or custom **Target FPS**, and one-click display resyncing.
+- **Color-Coded Tag Search & Post Discovery**: Features live tag suggestions, **Saved Searches**, and a **Displayed Media Tags** viewer color-coded by Danbooru tag categories (General, Artist, Copyright, Character, and Meta), plus a direct **`Post #<id>`** link to open the source post in your browser.
+- **Smart Pause Controls**: Pause individual monitors, pause the entire application, or automatically pause wallpaper playback on any screen running a fullscreen game or video.
+- **Performance Monitor & Activity Logs**: Includes a live **Resource Graph** for viewing CPU, Memory, and GPU usage alongside an event log and built-in glossary (see [GLOSSARY.md](GLOSSARY.md)).
+- **System Tray, Themes & Credential Protection**: Runs quietly in the Windows system tray with Light and Dark interface themes and encrypted local storage for your Danbooru credentials.
 
 ---
 

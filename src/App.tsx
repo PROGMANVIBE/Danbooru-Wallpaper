@@ -52,7 +52,7 @@ const FILE_LIST: { key: FileKey; path: string; label: string; desc: string }[] =
     key: 'README.md',
     path: '/updated_files/README.md',
     label: 'README.md',
-    desc: 'v2.4.0 README documenting Polaroid display refinements, PyInstaller single-instance protection & duplicate-launch Settings window handoff, Windows 11 24H2+ HDMI hotplug recovery, and security hardening.',
+    desc: 'v2.4.0 concise user-focused README covering display modes, multi-monitor usage, tag search, build instructions, and Danbooru credential setup without technical clutter.',
   },
   {
     key: 'FAQs.md',
