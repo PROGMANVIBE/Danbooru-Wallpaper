@@ -34,43 +34,43 @@ const FILE_LIST: { key: FileKey; path: string; label: string; desc: string }[] =
     key: 'danbooru_service.py',
     path: '/updated_files/danbooru_service.py',
     label: 'danbooru_service.py',
-    desc: 'v2.4.0 service with DanbooruWallpaperService/2.4.0 User-Agent, explicit 64-bit ctypes signatures, TOPOLOGY_LOCK & _RESYNC_LOCK display hotplug synchronization, exact HTTP Range byte-0 slicing & mid-stream 64-byte preflight verification, fail-closed DoHSNIHTTPSConnection & HybridDoHSession._lock, and AppResourceMonitor PDH handle finalizers.',
+    desc: 'v2.4.1 service with DanbooruWallpaperService/2.4.1 User-Agent, explicit 64-bit ctypes signatures, TOPOLOGY_LOCK & _RESYNC_LOCK display hotplug synchronization, exact HTTP Range byte-0 slicing & mid-stream 64-byte preflight verification, fail-closed DoHSNIHTTPSConnection & HybridDoHSession._lock, and AppResourceMonitor PDH handle finalizers.',
   },
   {
     key: 'index.html',
     path: '/updated_files/index.html',
     label: 'index.html',
-    desc: 'v2.4.0 WebView2 renderer featuring 30%-reduced Polaroid white borders & chin (8.4px / 23.8px), 35%-smaller baseline "By: <artist>" caption with dynamic media-dimension scaling & auto-shrink fitting (computePolaroidCaptionMetrics, line-height: 1.35), 70% shadow reduction on landed DOM & baked canvas Polaroids, rotated in-flight landing-spot reservation, and mid-drop WAAPI resumption.',
+    desc: 'v2.4.1 WebView2 renderer featuring 20%-reduced whole-pixel Polaroid white borders & chin (7px / 19px), single uniform 4px-maximum shadow band on landed DOM & baked canvas Polaroids (eliminating stepped shadow bands), dynamic media-dimension artist caption scaling & auto-shrink fitting (computePolaroidCaptionMetrics), and rotated in-flight landing-spot reservation.',
   },
   {
     key: 'project.json',
     path: '/updated_files/project.json',
     label: 'project.json',
-    desc: 'v2.4.0 wallpaper configuration schema synchronized 1:1 with get_default_properties_dict() and SettingsDialog.NUMERIC_SPECS.',
+    desc: 'v2.4.1 wallpaper configuration schema synchronized 1:1 with get_default_properties_dict() and SettingsDialog.NUMERIC_SPECS.',
   },
   {
     key: 'README.md',
     path: '/updated_files/README.md',
     label: 'README.md',
-    desc: 'v2.4.0 concise user-focused README covering display modes, multi-monitor usage, tag search, build instructions, and Danbooru credential setup without technical clutter.',
+    desc: 'Concise user-focused README covering display modes, multi-monitor usage, tag search, build instructions, and Danbooru credential setup without technical clutter.',
   },
   {
     key: 'FAQs.md',
     path: '/updated_files/FAQs.md',
     label: 'FAQs.md',
-    desc: 'v2.4.0 Frequently Asked Questions covering purpose, open-source safety, Windows Smart App Control grey-screen troubleshooting, installation, display modes, multi-monitor hotplug, tag search, credentials, and gaming performance.',
+    desc: 'Frequently Asked Questions covering purpose, open-source safety, Windows Smart App Control grey-screen troubleshooting, installation, display modes, multi-monitor hotplug, tag search, credentials, and gaming performance.',
   },
   {
     key: 'GLOSSARY.md',
     path: '/updated_files/GLOSSARY.md',
     label: 'GLOSSARY.md',
-    desc: 'v2.4.0 Application Logs Glossary documenting all Normal Operation, User Interaction (including duplicate launch handoff), and Error/Security/Warning log prefixes.',
+    desc: 'Application Logs Glossary documenting all Normal Operation, User Interaction (including duplicate launch handoff), and Error/Security/Warning log prefixes.',
   },
   {
     key: 'CHANGELOG.md',
     path: '/updated_files/CHANGELOG.md',
     label: 'CHANGELOG.md',
-    desc: 'Formalized release notes across all versions (v2.0.0 – v2.4.0), including the v2.4.0 Polaroid Display Refinements & Polaroid Codebase Audit.',
+    desc: 'Formalized release notes across all versions (v2.0.0 – v2.4.1), including the v2.4.1 Polaroid 20% Whole-Pixel Margin Reduction & Single Uniform 4px Shadow Footprint.',
   },
   {
     key: 'build-release.yml',
@@ -279,6 +279,15 @@ const SECURITY_AUDIT_ITEMS = [
 ];
 
 const FEATURE_SUMMARY_ITEMS = [
+  {
+    id: 'POLAROID-REFINE (v2.4.1)',
+    severity: 'v2.4.1 POLAROID 20% WHOLE-PIXEL MARGIN REDUCTION (7PX / 19PX) & SINGLE UNIFORM 4PX SHADOW FOOTPRINT',
+    file: 'index.html, danbooru_service.py & CHANGELOG.md',
+    issue: 'Reduce Polaroid White Margins by 20% Rounded to Whole Pixels (7px / 19px) & Replace Stepped Baked Shadow Bands with a Single Uniform 4px-Maximum Shadow',
+    cause:
+      'In v2.4.0, bakePolaroidToCanvas() and renderFreezeSnapshot() drew two concentric translucent shadow rectangles (totalW + 10 by totalH + 12 outer layer and totalW + 4 by totalH + 6 inner layer), producing two visually distinct stepped grey bands extending up to 7px and 10px below baked Polaroids. Additionally, the user requested reducing the white margins (8.4px top/sides and 23.8px bottom) by another 20% rounded to the nearest whole number.',
+    fix: 'Reduced POLAROID_PAD_SIDE and POLAROID_PAD_TOP by 20% rounded to the nearest whole number (8.4 * 0.8 = 6.72 -> 7px), POLAROID_PAD_BOTTOM by 20% rounded to the nearest whole number (23.8 * 0.8 = 19.04 -> 19px), and COVERAGE_INSET_PX to 4px (5.6 * 0.8 = 4.48 -> 4px). Replaced the dual stepped shadow rectangles in bakePolaroidToCanvas() and renderFreezeSnapshot() with a single uniform shadow band (roundRect(-halfW - 2, -halfH - 1, item.totalW + 4, item.totalH + 5, 4) at rgba(0,0,0,0.084)) extending at most 4px (1px top, 2px left/right, 4px bottom), and matched the landed DOM .polaroid-item box-shadow (0 1px 3px rgba(0,0,0,0.14)) to the same ~4px footprint.',
+  },
   {
     id: 'POLAROID-AUDIT (v2.4.0)',
     severity: 'v2.4.0 POLAROID DISPLAY MARGIN, DYNAMIC CAPTION SCALING, 70% SHADOW REDUCTION & CODEBASE AUDIT',
@@ -980,10 +989,10 @@ export default function App() {
         <div>
           <h1 className="text-base font-bold tracking-tight flex items-center gap-2">
             <LayoutGrid className="w-5 h-5 text-blue-500" />
-            Danbooru Wallpaper Suite v2.4.0 — Polaroid Display Refinements &amp; Complete Polaroid Codebase Audit
+            Danbooru Wallpaper Suite v2.4.1 — Polaroid 20% Whole-Pixel Margins (7px / 19px) &amp; Uniform 4px Shadow
           </h1>
           <p className={`text-xs mt-0.5 ${isDark ? 'text-zinc-400' : 'text-zinc-600'}`}>
-            -30% Polaroid White Margins (8.4px / 23.8px) • -35% Dynamic Width-Scaled &amp; Auto-Fitted Artist Caption • -70% Landed &amp; Baked Shadow Opacity • Full Polaroid Audit
+            -20% Whole-Pixel Polaroid Margins (7px Top/Sides, 19px Bottom) • Single Uniform 4px-Maximum Landed &amp; Baked Shadow • Dynamic Auto-Fitted Artist Caption
           </p>
         </div>
 
@@ -1154,19 +1163,16 @@ export default function App() {
             >
               <div className="font-semibold flex items-center gap-1.5 text-emerald-500">
                 <Wrench className="w-3.5 h-3.5" />
-                Verified v2.4.0 Updates
+                Verified v2.4.1 Updates
               </div>
               <div>
-                • <strong>30% Slimmer Polaroid Margins</strong>: Reduced side/top white borders from <code>12px</code> to <code>8.4px</code> and bottom chin from <code>34px</code> to <code>23.8px</code>.
+                • <strong>20% Slimmer Whole-Pixel Margins</strong>: Reduced side/top white borders from <code>8.4px</code> to <code>7px</code> and bottom chin from <code>23.8px</code> to <code>19px</code>.
               </div>
               <div>
-                • <strong>35% Smaller Dynamic Artist Caption</strong>: Scales baseline <code>7.8px</code> font with card width, auto-shrinks long names via <code>measureText()</code>, and uses <code>line-height: 1.35</code> so letters never clip.
+                • <strong>Single Uniform 4px Shadow Band</strong>: Eliminated stepped shadow layers on baked &amp; landed Polaroids, capping maximum shadow thickness at <code>4px</code> (<code>1px</code> top, <code>2px</code> sides, <code>4px</code> bottom).
               </div>
               <div>
-                • <strong>70% Landed &amp; Baked Shadow Reduction</strong>: Settles shadow opacity by 70% upon landing (<code>0.156</code> / <code>0.096</code>) and on canvas bake (<code>0.048</code> / <code>0.084</code>).
-              </div>
-              <div>
-                • <strong>Polaroid Pipeline Audit</strong>: Deferred occlusion marking until landing, added rotated in-flight spot reservation, and unified cover-crop canvas baking.
+                • <strong>Dynamic Artist Caption Auto-Fit</strong>: Scales baseline <code>7.8px</code> font inside the <code>19px</code> chin and auto-shrinks long names via <code>measureText()</code> so letters never clip.
               </div>
             </div>
           </aside>
@@ -1221,7 +1227,7 @@ export default function App() {
             <div>
               <h2 className="text-sm font-bold flex items-center gap-2">
                 <Monitor className="w-4 h-4 text-blue-500" />
-                Interactive Simulation of SettingsDialog &rarr; Display Tab (v2.4.0)
+                Interactive Simulation of SettingsDialog &rarr; Display Tab (v2.4.1)
               </h2>
               <p className={`text-xs mt-0.5 ${isDark ? 'text-zinc-400' : 'text-zinc-600'}`}>
                 Test clicking <strong>Saved Searches ▾</strong> (between Page/Pool status &amp; Refresh) to open the full-width dropdown with <strong>Save Search Tags</strong>, <strong>🗑</strong> trash-can delete buttons, continuous horizontal marquee scrolling, and the 2-second <strong>&quot;Saved Search Tags already exists&quot;</strong> toast. Also inspect the Dark Mode tabs with a <strong>1px white outline</strong> and <strong>2px gap</strong>.
@@ -2220,7 +2226,7 @@ export default function App() {
           >
             <h2 className="text-sm font-bold flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 text-blue-500" />
-              v2.4.0 Polaroid Audit, Security, Memory &amp; 64-Bit Ctypes Audit + Requirements Implementation Summary
+              v2.4.1 Polaroid Margin &amp; 4px Shadow Refinement + Security, Memory &amp; 64-Bit Ctypes Audit Summary
             </h2>
           </div>
 

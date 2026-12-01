@@ -8,6 +8,25 @@ All notable changes to the **Danbooru Wallpaper Application** are documented in 
 
 ---
 
+## v2.4.1 — Polaroid 20% Whole-Pixel Margin Reduction & Single Uniform 4px Shadow Footprint
+
+### Summary
+This update refines the **Polaroid** display mode by trimming the white Polaroid frame margins by another 20% rounded to whole pixels (`7px` top/sides and `19px` bottom chin) and replacing the wide stepped two-band background shadow with a single uniform transparent shadow that extends a maximum of `4px` from the card edge.
+
+### Add or Changed
+- **20% Slimmer Whole-Pixel Polaroid White Margins & Bottom Chin**: Reduced the top, left, and right white margins by 20% (`8.4px` $\rightarrow$ `6.72px`, rounded to `7px`) and the bottom caption chin by 20% (`23.8px` $\rightarrow$ `19.04px`, rounded to `19px`), aligning card borders to crisp whole-pixel boundaries.
+- **Single Uniform `4px`-Maximum Polaroid Shadow**: Eliminated the two distinct stepped transparency sections around landed and canvas-baked Polaroids (`+7px` inner and `+10px` outer reach) in favor of a single uniform shadow band (`rgba(0, 0, 0, 0.084)`) that extends at most `4px` beyond the Polaroid card (`1px` top, `2px` sides, `4px` bottom), with matching `4px`-max landed DOM `box-shadow` (`0 1px 3px rgba(0, 0, 0, 0.14)`).
+
+### Removed
+- **Stepped Two-Layer Baked Polaroid Shadow Halo**: Removed the wide two-stage concentric shadow rectangles (`totalW + 10` by `totalH + 12` outer layer and `totalW + 4` by `totalH + 6` inner layer) that created visible stepped grey bands around baked Polaroids.
+
+### Technical
+- **Polaroid Margin & Shadow Footprint Refinement (`index.html`, `danbooru_service.py`)**:
+  - **[POLAROID-MARGIN-20] Whole-Pixel 20% Margin Reduction (`index.html`)**: Updated `POLAROID_PAD_SIDE = 7` (`round(8.4 * 0.8)`), `POLAROID_PAD_TOP = 7` (`round(8.4 * 0.8)`), `POLAROID_PAD_BOTTOM = 19` (`round(23.8 * 0.8)`), `COVERAGE_INSET_PX = 4` (`round(5.6 * 0.8)`), `.polaroid-item { padding: 7px 7px 19px 7px; }`, and `.polaroid-caption { left: 7px; right: 7px; height: 19px; }`.
+  - **[POLAROID-SHADOW-4PX] Single Uniform 4px Baked & Landed Shadow (`index.html`)**: Replaced the dual `roundRect` shadow fills in `bakePolaroidToCanvas()` and `renderFreezeSnapshot()` with a single uniform `roundRect(-halfW - 2, -halfH - 1, item.totalW + 4, item.totalH + 5, 4)` fill (`rgba(0, 0, 0, 0.084)` landed / `rgba(0, 0, 0, 0.24)` falling in freeze snapshot) bounded to `1px` top, `2px` left/right, and `4px` bottom, and updated landed `.polaroid-item` CSS `box-shadow` to `0 1px 3px rgba(0, 0, 0, 0.14)`.
+
+---
+
 ## v2.4.0 — Polaroid Display Margin, Dynamic Caption Scaling, Landed/Baked Shadow Reduction & Polaroid Codebase Audit
 
 ### Summary

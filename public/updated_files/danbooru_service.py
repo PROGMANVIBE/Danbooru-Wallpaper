@@ -1934,10 +1934,10 @@ def build_danbooru_user_agent() -> str:
     https://danbooru.donmai.us/wiki_pages/help:api
     """
     if USERNAME and USER_ID:
-        return f"DanbooruWallpaperService/2.4.0 (by {USERNAME}; user #{USER_ID})"
+        return f"DanbooruWallpaperService/2.4.1 (by {USERNAME}; user #{USER_ID})"
     if USERNAME:
-        return f"DanbooruWallpaperService/2.4.0 (by {USERNAME})"
-    return "DanbooruWallpaperService/2.4.0 (Anonymous Client)"
+        return f"DanbooruWallpaperService/2.4.1 (by {USERNAME})"
+    return "DanbooruWallpaperService/2.4.1 (Anonymous Client)"
 
 
 def create_modern_tls_context() -> ssl.SSLContext:

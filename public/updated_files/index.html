@@ -98,9 +98,9 @@
       top: 0;
       left: 0;
       background-color: #ffffff;
-      padding: 8.4px 8.4px 23.8px 8.4px;
+      padding: 7px 7px 19px 7px;
       border-radius: 3px;
-      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.156), 0 2px 6px rgba(0, 0, 0, 0.096);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
       transform-origin: center center;
       backface-visibility: hidden;
       contain: layout style paint;
@@ -122,10 +122,10 @@
     }
     .polaroid-caption {
       position: absolute;
-      left: 8.4px;
-      right: 8.4px;
+      left: 7px;
+      right: 7px;
       bottom: 0;
-      height: 23.8px;
+      height: 19px;
       display: flex;
       align-items: center;
       justify-content: flex-start;
@@ -336,9 +336,9 @@
     let activeItems = [];
 
     // --- Polaroid Mode State & Hybrid Canvas-Baking Tuning ---
-    const POLAROID_PAD_SIDE = 8.4;              // Reduced by 30% from 12px
-    const POLAROID_PAD_TOP = 8.4;               // Reduced by 30% from 12px
-    const POLAROID_PAD_BOTTOM = 23.8;           // Reduced by 30% from 34px
+    const POLAROID_PAD_SIDE = 7;                // Reduced by 20% from 8.4px (6.72 -> 7px rounded)
+    const POLAROID_PAD_TOP = 7;                 // Reduced by 20% from 8.4px (6.72 -> 7px rounded)
+    const POLAROID_PAD_BOTTOM = 19;             // Reduced by 20% from 23.8px (19.04 -> 19px rounded)
     const POLAROID_BASE_FONT_PX = 7.8;          // Reduced by 35% from 12px at reference media width
     const POLAROID_REF_MEDIA_W = 240;           // Baseline media width for proportional caption scaling
     const POLAROID_MIN_AUTO_FIT_FONT_PX = 3.5;  // Auto-shrink floor for long multi-artist tags
@@ -346,7 +346,7 @@
 
     const MAX_LIVE_POLAROID_DOM = 10; // Maximum live animated (GIF/MP4) Polaroid DOM elements; static Polaroids bake immediately on landing
     const OCCLUDED_GRACE_DROPS = 2;
-    const COVERAGE_INSET_PX = 5.6;    // Reduced by 30% from 8px to match slimmer white border
+    const COVERAGE_INSET_PX = 4;      // Reduced by 20% from 5.6px (4.48 -> 4px rounded) to match 7px white border
 
     let polaroidItems = [];
     let fallingItems = [];
@@ -728,23 +728,14 @@
       polaroidCtx.translate(cx, cy);
       polaroidCtx.rotate(rad);
 
-      // Fast multi-layer ambient shadow reduced by 70% once landed & baked into background
-      // (0.16 * 0.30 = 0.048 outer ambient; 0.28 * 0.30 = 0.084 inner contact)
-      polaroidCtx.fillStyle = 'rgba(0, 0, 0, 0.048)';
-      polaroidCtx.beginPath();
-      if (polaroidCtx.roundRect) {
-        polaroidCtx.roundRect(-halfW - 5, -halfH - 2, item.totalW + 10, item.totalH + 12, 6);
-      } else {
-        polaroidCtx.rect(-halfW - 5, -halfH - 2, item.totalW + 10, item.totalH + 12);
-      }
-      polaroidCtx.fill();
-
+      // Single uniform 4px-maximum shadow band once landed & baked into background
+      // (1px top, 2px left/right, 4px bottom reach; eliminates distinct stepped shadow bands)
       polaroidCtx.fillStyle = 'rgba(0, 0, 0, 0.084)';
       polaroidCtx.beginPath();
       if (polaroidCtx.roundRect) {
-        polaroidCtx.roundRect(-halfW - 2, -halfH + 1, item.totalW + 4, item.totalH + 6, 4);
+        polaroidCtx.roundRect(-halfW - 2, -halfH - 1, item.totalW + 4, item.totalH + 5, 4);
       } else {
-        polaroidCtx.rect(-halfW - 2, -halfH + 1, item.totalW + 4, item.totalH + 6);
+        polaroidCtx.rect(-halfW - 2, -halfH - 1, item.totalW + 4, item.totalH + 5);
       }
       polaroidCtx.fill();
 
@@ -921,21 +912,12 @@
           freezeCtx.scale(curScale, curScale);
           freezeCtx.rotate((curRot * Math.PI) / 180);
 
-          freezeCtx.fillStyle = isFalling ? 'rgba(0, 0, 0, 0.16)' : 'rgba(0, 0, 0, 0.048)';
+          freezeCtx.fillStyle = isFalling ? 'rgba(0, 0, 0, 0.24)' : 'rgba(0, 0, 0, 0.084)';
           freezeCtx.beginPath();
           if (freezeCtx.roundRect) {
-            freezeCtx.roundRect(-halfW - 5, -halfH - 2, item.totalW + 10, item.totalH + 12, 6);
+            freezeCtx.roundRect(-halfW - 2, -halfH - 1, item.totalW + 4, item.totalH + 5, 4);
           } else {
-            freezeCtx.rect(-halfW - 5, -halfH - 2, item.totalW + 10, item.totalH + 12);
-          }
-          freezeCtx.fill();
-
-          freezeCtx.fillStyle = isFalling ? 'rgba(0, 0, 0, 0.28)' : 'rgba(0, 0, 0, 0.084)';
-          freezeCtx.beginPath();
-          if (freezeCtx.roundRect) {
-            freezeCtx.roundRect(-halfW - 2, -halfH + 1, item.totalW + 4, item.totalH + 6, 4);
-          } else {
-            freezeCtx.rect(-halfW - 2, -halfH + 1, item.totalW + 4, item.totalH + 6);
+            freezeCtx.rect(-halfW - 2, -halfH - 1, item.totalW + 4, item.totalH + 5);
           }
           freezeCtx.fill();
 
