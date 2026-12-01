@@ -1,6 +1,6 @@
-# Danbooru Wallpaper Application (v2.4.0)
+# Danbooru Wallpaper Application
 
-A standalone Windows desktop wallpaper application (`v2.4.0`) that streams Danbooru artwork, animated GIFs, and silent MP4 videos directly behind your desktop icons. Designed for both single and multi-monitor setups, it provides four customizable display modes, independent per-screen tag searches and playback controls, color-coded tag suggestions and saved searches, Light and Dark interface themes, real-time performance and activity monitoring, and instant access from the Windows system tray.
+A standalone Windows desktop wallpaper application that streams Danbooru artwork, animated GIFs, and silent MP4 videos directly behind your desktop icons. Designed for both single and multi-monitor setups, it provides four customizable display modes, independent per-screen tag searches and playback controls, color-coded tag suggestions and saved searches, Light and Dark interface themes, real-time performance and activity monitoring, and instant access from the Windows system tray.
 
 ---
 
