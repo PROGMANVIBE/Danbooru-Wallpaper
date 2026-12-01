@@ -98,9 +98,9 @@
       top: 0;
       left: 0;
       background-color: #ffffff;
-      padding: 12px 12px 34px 12px;
+      padding: 8.4px 8.4px 23.8px 8.4px;
       border-radius: 3px;
-      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.52), 0 2px 6px rgba(0, 0, 0, 0.32);
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.156), 0 2px 6px rgba(0, 0, 0, 0.096);
       transform-origin: center center;
       backface-visibility: hidden;
       contain: layout style paint;
@@ -108,6 +108,7 @@
       pointer-events: none;
     }
     .polaroid-item.falling {
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.52), 0 2px 6px rgba(0, 0, 0, 0.32);
       will-change: transform, opacity;
     }
     .polaroid-img {
@@ -121,33 +122,35 @@
     }
     .polaroid-caption {
       position: absolute;
-      left: 12px;
-      right: 12px;
+      left: 8.4px;
+      right: 8.4px;
       bottom: 0;
-      height: 34px;
+      height: 23.8px;
       display: flex;
       align-items: center;
       justify-content: flex-start;
       overflow: hidden;
       white-space: nowrap;
       font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
-      font-size: 12px;
-      line-height: 1;
+      font-size: 7.8px;
+      line-height: 1.35;
       pointer-events: none;
       user-select: none;
     }
     .polaroid-by {
       color: #1c1c1c;
       font-weight: 600;
-      margin-right: 4px;
+      white-space: pre;
+      line-height: 1.35;
       flex-shrink: 0;
     }
     .polaroid-artist {
       color: #c00004;
       font-weight: 700;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      line-height: 1.35;
       white-space: nowrap;
+      flex-shrink: 1;
+      min-width: 0;
     }
 
     /* --- Fullscreen Slideshow Item --- */
@@ -333,13 +336,17 @@
     let activeItems = [];
 
     // --- Polaroid Mode State & Hybrid Canvas-Baking Tuning ---
-    const POLAROID_PAD_SIDE = 12;
-    const POLAROID_PAD_TOP = 12;
-    const POLAROID_PAD_BOTTOM = 34;
+    const POLAROID_PAD_SIDE = 8.4;              // Reduced by 30% from 12px
+    const POLAROID_PAD_TOP = 8.4;               // Reduced by 30% from 12px
+    const POLAROID_PAD_BOTTOM = 23.8;           // Reduced by 30% from 34px
+    const POLAROID_BASE_FONT_PX = 7.8;          // Reduced by 35% from 12px at reference media width
+    const POLAROID_REF_MEDIA_W = 240;           // Baseline media width for proportional caption scaling
+    const POLAROID_MIN_AUTO_FIT_FONT_PX = 3.5;  // Auto-shrink floor for long multi-artist tags
+    const POLAROID_FONT_FAMILY = '"Segoe UI", Tahoma, Geneva, Verdana, sans-serif';
 
     const MAX_LIVE_POLAROID_DOM = 10; // Maximum live animated (GIF/MP4) Polaroid DOM elements; static Polaroids bake immediately on landing
     const OCCLUDED_GRACE_DROPS = 2;
-    const COVERAGE_INSET_PX = 8;
+    const COVERAGE_INSET_PX = 5.6;    // Reduced by 30% from 8px to match slimmer white border
 
     let polaroidItems = [];
     let fallingItems = [];
@@ -612,16 +619,77 @@
       polaroidCtx.clearRect(0, 0, polaroidBaseCanvas.width, polaroidBaseCanvas.height);
     }
 
+    const polaroidCaptionMeasureCanvas = document.createElement('canvas');
+    const polaroidCaptionMeasureCtx = polaroidCaptionMeasureCanvas.getContext('2d');
+
     function formatPolaroidArtistText(rawArtistTags) {
       const trimmed = String(rawArtistTags || '').trim();
       if (!trimmed) return 'unknown_artist';
       return trimmed.split(/\s+/).filter(Boolean).join(', ');
     }
 
-    function drawPolaroidArtistCaption(ctx, leftX, bottomChinY, maxWidth, chinHeight, rawArtistTags) {
-      if (!ctx || maxWidth <= 12) return;
+    function computePolaroidCaptionMetrics(maxWidth, chinHeight, rawArtistTags) {
       const artistDisplay = formatPolaroidArtistText(rawArtistTags);
       const prefix = 'By: ';
+      const availW = Math.max(12, (Number(maxWidth) || 0) - 2);
+      const chinH = Math.max(10, Number(chinHeight) || POLAROID_PAD_BOTTOM);
+
+      // Scale baseline 7.8px (-35% from 12px) proportionally with available media width,
+      // capped at 56% of chinHeight so ascenders and descenders have full vertical clearance.
+      const maxVerticalSafeFontPx = chinH * 0.56;
+      const dimensionScaledFontPx = POLAROID_BASE_FONT_PX * (availW / POLAROID_REF_MEDIA_W);
+      let fontPx = Math.max(5.2, Math.min(maxVerticalSafeFontPx, dimensionScaledFontPx));
+
+      if (!polaroidCaptionMeasureCtx) {
+        return {
+          fontPx: Number(fontPx.toFixed(2)),
+          prefix,
+          fittedArtist: artistDisplay,
+          prefixW: fontPx * 2.1
+        };
+      }
+
+      polaroidCaptionMeasureCtx.font = `600 ${fontPx.toFixed(2)}px ${POLAROID_FONT_FAMILY}`;
+      let prefixW = polaroidCaptionMeasureCtx.measureText(prefix).width;
+      polaroidCaptionMeasureCtx.font = `700 ${fontPx.toFixed(2)}px ${POLAROID_FONT_FAMILY}`;
+      let artistW = polaroidCaptionMeasureCtx.measureText(artistDisplay).width;
+      let totalTextW = prefixW + artistW;
+
+      // Auto-shrink font size proportionally if "By: <artist>" exceeds available horizontal space
+      if (totalTextW > availW && totalTextW > 0) {
+        const shrinkFactor = (availW * 0.985) / totalTextW;
+        fontPx = Math.max(POLAROID_MIN_AUTO_FIT_FONT_PX, fontPx * shrinkFactor);
+        polaroidCaptionMeasureCtx.font = `600 ${fontPx.toFixed(2)}px ${POLAROID_FONT_FAMILY}`;
+        prefixW = polaroidCaptionMeasureCtx.measureText(prefix).width;
+        polaroidCaptionMeasureCtx.font = `700 ${fontPx.toFixed(2)}px ${POLAROID_FONT_FAMILY}`;
+        artistW = polaroidCaptionMeasureCtx.measureText(artistDisplay).width;
+        totalTextW = prefixW + artistW;
+      }
+
+      let fittedArtist = artistDisplay;
+      const availArtistW = Math.max(0, availW - prefixW);
+      if (artistW > availArtistW && availArtistW > 4) {
+        const ellipsis = '...';
+        while (
+          fittedArtist.length > 1 &&
+          polaroidCaptionMeasureCtx.measureText(fittedArtist + ellipsis).width > availArtistW
+        ) {
+          fittedArtist = fittedArtist.slice(0, -1);
+        }
+        fittedArtist = fittedArtist + ellipsis;
+      }
+
+      return {
+        fontPx: Number(fontPx.toFixed(2)),
+        prefix,
+        fittedArtist,
+        prefixW
+      };
+    }
+
+    function drawPolaroidArtistCaption(ctx, leftX, bottomChinY, maxWidth, chinHeight, rawArtistTags) {
+      if (!ctx || maxWidth <= 12) return;
+      const metrics = computePolaroidCaptionMetrics(maxWidth, chinHeight, rawArtistTags);
       ctx.save();
       ctx.beginPath();
       ctx.rect(leftX, bottomChinY, maxWidth, chinHeight);
@@ -629,23 +697,15 @@
       ctx.textBaseline = 'middle';
       ctx.textAlign = 'left';
       const midY = bottomChinY + chinHeight * 0.5;
-      ctx.font = '600 12px "Segoe UI", Tahoma, sans-serif';
+      ctx.font = `600 ${metrics.fontPx}px ${POLAROID_FONT_FAMILY}`;
       ctx.fillStyle = '#1c1c1c';
-      ctx.fillText(prefix, leftX, midY);
-      const prefixW = ctx.measureText(prefix).width;
+      ctx.fillText(metrics.prefix, leftX, midY);
+      const prefixW = ctx.measureText(metrics.prefix).width;
       const availArtistW = Math.max(0, maxWidth - prefixW);
       if (availArtistW > 4) {
-        ctx.font = '700 12px "Segoe UI", Tahoma, sans-serif';
+        ctx.font = `700 ${metrics.fontPx}px ${POLAROID_FONT_FAMILY}`;
         ctx.fillStyle = '#c00004';
-        let fitted = artistDisplay;
-        if (ctx.measureText(fitted).width > availArtistW) {
-          const ellipsis = '...';
-          while (fitted.length > 1 && ctx.measureText(fitted + ellipsis).width > availArtistW) {
-            fitted = fitted.slice(0, -1);
-          }
-          fitted = fitted + ellipsis;
-        }
-        ctx.fillText(fitted, leftX + prefixW, midY);
+        ctx.fillText(metrics.fittedArtist, leftX + prefixW, midY);
       }
       ctx.restore();
     }
@@ -658,16 +718,19 @@
       const rad = (item.targetRot * Math.PI) / 180;
       const halfW = item.totalW / 2;
       const halfH = item.totalH / 2;
-      const imgW = item.totalW - POLAROID_PAD_SIDE * 2;
-      const imgH = item.totalH - POLAROID_PAD_TOP - POLAROID_PAD_BOTTOM;
+      const imgW = Math.max(1, item.totalW - POLAROID_PAD_SIDE * 2);
+      const imgH = Math.max(1, item.totalH - POLAROID_PAD_TOP - POLAROID_PAD_BOTTOM);
+      const imgX = -halfW + POLAROID_PAD_SIDE;
+      const imgY = -halfH + POLAROID_PAD_TOP;
 
       polaroidCtx.save();
       polaroidCtx.scale(dpr, dpr);
       polaroidCtx.translate(cx, cy);
       polaroidCtx.rotate(rad);
 
-      // Fast multi-layer ambient shadow (avoids expensive 24px Gaussian shadowBlur stalls on high-DPI canvases)
-      polaroidCtx.fillStyle = 'rgba(0, 0, 0, 0.16)';
+      // Fast multi-layer ambient shadow reduced by 70% once landed & baked into background
+      // (0.16 * 0.30 = 0.048 outer ambient; 0.28 * 0.30 = 0.084 inner contact)
+      polaroidCtx.fillStyle = 'rgba(0, 0, 0, 0.048)';
       polaroidCtx.beginPath();
       if (polaroidCtx.roundRect) {
         polaroidCtx.roundRect(-halfW - 5, -halfH - 2, item.totalW + 10, item.totalH + 12, 6);
@@ -676,7 +739,7 @@
       }
       polaroidCtx.fill();
 
-      polaroidCtx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+      polaroidCtx.fillStyle = 'rgba(0, 0, 0, 0.084)';
       polaroidCtx.beginPath();
       if (polaroidCtx.roundRect) {
         polaroidCtx.roundRect(-halfW - 2, -halfH + 1, item.totalW + 4, item.totalH + 6, 4);
@@ -695,22 +758,19 @@
       polaroidCtx.fill();
 
       polaroidCtx.fillStyle = '#111111';
-      polaroidCtx.fillRect(-halfW + POLAROID_PAD_SIDE, -halfH + POLAROID_PAD_TOP, imgW, imgH);
+      polaroidCtx.fillRect(imgX, imgY, imgW, imgH);
 
-      try {
-        polaroidCtx.drawImage(
-          item.mediaElement,
-          -halfW + POLAROID_PAD_SIDE,
-          -halfH + POLAROID_PAD_TOP,
-          imgW,
-          imgH
-        );
-      } catch (e) {}
+      polaroidCtx.save();
+      polaroidCtx.beginPath();
+      polaroidCtx.rect(imgX, imgY, imgW, imgH);
+      polaroidCtx.clip();
+      drawCoverMedia(polaroidCtx, item.mediaElement, imgX, imgY, imgW, imgH, item.aspect);
+      polaroidCtx.restore();
 
       drawPolaroidArtistCaption(
         polaroidCtx,
-        -halfW + POLAROID_PAD_SIDE,
-        -halfH + POLAROID_PAD_TOP + imgH,
+        imgX,
+        imgY + imgH,
         imgW,
         POLAROID_PAD_BOTTOM,
         item.artistTags
@@ -851,28 +911,57 @@
           const cy = curY + item.totalH / 2;
           const halfW = item.totalW / 2;
           const halfH = item.totalH / 2;
-          const imgW = item.totalW - POLAROID_PAD_SIDE * 2;
-          const imgH = item.totalH - POLAROID_PAD_TOP - POLAROID_PAD_BOTTOM;
+          const imgW = Math.max(1, item.totalW - POLAROID_PAD_SIDE * 2);
+          const imgH = Math.max(1, item.totalH - POLAROID_PAD_TOP - POLAROID_PAD_BOTTOM);
+          const imgX = -halfW + POLAROID_PAD_SIDE;
+          const imgY = -halfH + POLAROID_PAD_TOP;
 
           freezeCtx.save();
           freezeCtx.translate(cx, cy);
           freezeCtx.scale(curScale, curScale);
           freezeCtx.rotate((curRot * Math.PI) / 180);
+
+          freezeCtx.fillStyle = isFalling ? 'rgba(0, 0, 0, 0.16)' : 'rgba(0, 0, 0, 0.048)';
+          freezeCtx.beginPath();
+          if (freezeCtx.roundRect) {
+            freezeCtx.roundRect(-halfW - 5, -halfH - 2, item.totalW + 10, item.totalH + 12, 6);
+          } else {
+            freezeCtx.rect(-halfW - 5, -halfH - 2, item.totalW + 10, item.totalH + 12);
+          }
+          freezeCtx.fill();
+
+          freezeCtx.fillStyle = isFalling ? 'rgba(0, 0, 0, 0.28)' : 'rgba(0, 0, 0, 0.084)';
+          freezeCtx.beginPath();
+          if (freezeCtx.roundRect) {
+            freezeCtx.roundRect(-halfW - 2, -halfH + 1, item.totalW + 4, item.totalH + 6, 4);
+          } else {
+            freezeCtx.rect(-halfW - 2, -halfH + 1, item.totalW + 4, item.totalH + 6);
+          }
+          freezeCtx.fill();
+
           freezeCtx.fillStyle = '#ffffff';
-          freezeCtx.fillRect(-halfW, -halfH, item.totalW, item.totalH);
-          try {
-            freezeCtx.drawImage(
-              item.mediaElement,
-              -halfW + POLAROID_PAD_SIDE,
-              -halfH + POLAROID_PAD_TOP,
-              imgW,
-              imgH
-            );
-          } catch (e) {}
+          freezeCtx.beginPath();
+          if (freezeCtx.roundRect) {
+            freezeCtx.roundRect(-halfW, -halfH, item.totalW, item.totalH, 3);
+          } else {
+            freezeCtx.rect(-halfW, -halfH, item.totalW, item.totalH);
+          }
+          freezeCtx.fill();
+
+          freezeCtx.fillStyle = '#111111';
+          freezeCtx.fillRect(imgX, imgY, imgW, imgH);
+
+          freezeCtx.save();
+          freezeCtx.beginPath();
+          freezeCtx.rect(imgX, imgY, imgW, imgH);
+          freezeCtx.clip();
+          drawCoverMedia(freezeCtx, item.mediaElement, imgX, imgY, imgW, imgH, item.aspect);
+          freezeCtx.restore();
+
           drawPolaroidArtistCaption(
             freezeCtx,
-            -halfW + POLAROID_PAD_SIDE,
-            -halfH + POLAROID_PAD_TOP + imgH,
+            imgX,
+            imgY + imgH,
             imgW,
             POLAROID_PAD_BOTTOM,
             item.artistTags
@@ -2305,6 +2394,30 @@
     // =========================================================================
     // MODE 2: CONTINUOUS STACKING POLAROID
     // =========================================================================
+    function isGridCellTargetedByFallingItem(col, row, cellW, cellH) {
+      if (fallingItems.length === 0) return false;
+      const cellCenterX = (col + 0.5) * cellW;
+      const cellCenterY = (row + 0.5) * cellH;
+      for (let i = 0; i < fallingItems.length; i++) {
+        const fi = fallingItems[i];
+        const fCx = fi.targetX + fi.totalW * 0.5;
+        const fCy = fi.targetY + fi.totalH * 0.5;
+        const fHalfW = Math.max(10, fi.totalW * 0.5 - COVERAGE_INSET_PX);
+        const fHalfH = Math.max(10, fi.totalH * 0.5 - COVERAGE_INSET_PX);
+        const dx = cellCenterX - fCx;
+        const dy = cellCenterY - fCy;
+        const rad = (-(fi.targetRot || 0) * Math.PI) / 180;
+        const cosA = Math.cos(rad);
+        const sinA = Math.sin(rad);
+        const localX = dx * cosA - dy * sinA;
+        const localY = dx * sinA + dy * cosA;
+        if (Math.abs(localX) <= fHalfW && Math.abs(localY) <= fHalfH) {
+          return true;
+        }
+      }
+      return false;
+    }
+
     function chooseSmartLandingSpot(totalW, totalH) {
       const sw = window.innerWidth;
       const sh = window.innerHeight;
@@ -2313,11 +2426,20 @@
 
       if (!screenFullyCovered && Math.random() < 0.85) {
         const uncoveredIndices = [];
+        const fallbackUncoveredIndices = [];
         for (let i = 0; i < TOTAL_GRID_CELLS; i++) {
-          if (coverageGrid[i] === 0) uncoveredIndices.push(i);
+          if (coverageGrid[i] === 0) {
+            fallbackUncoveredIndices.push(i);
+            const col = i % GRID_COLS;
+            const row = Math.floor(i / GRID_COLS);
+            if (!isGridCellTargetedByFallingItem(col, row, cellW, cellH)) {
+              uncoveredIndices.push(i);
+            }
+          }
         }
-        if (uncoveredIndices.length > 0) {
-          const chosenIdx = uncoveredIndices[Math.floor(Math.random() * uncoveredIndices.length)];
+        const pool = uncoveredIndices.length > 0 ? uncoveredIndices : fallbackUncoveredIndices;
+        if (pool.length > 0) {
+          const chosenIdx = pool[Math.floor(Math.random() * pool.length)];
           const col = chosenIdx % GRID_COLS;
           const row = Math.floor(chosenIdx / GRID_COLS);
 
@@ -2545,22 +2667,47 @@
 
     function launchPolaroidWaapiDrop(itemObj) {
       if (!itemObj || !itemObj.element || typeof itemObj.element.animate !== 'function') return;
-      const startTransform = `translate3d(${itemObj.startX.toFixed(1)}px, ${itemObj.startY.toFixed(1)}px, 0) scale(${itemObj.startScale.toFixed(3)}) rotate(${itemObj.startRot.toFixed(2)}deg)`;
+      if (itemObj.dropAnim) {
+        try { itemObj.dropAnim.cancel(); } catch (e) {}
+        itemObj.dropAnim = null;
+      }
+
       const endTransform = `translate3d(${itemObj.targetX.toFixed(1)}px, ${itemObj.targetY.toFixed(1)}px, 0) scale(1) rotate(${itemObj.targetRot.toFixed(2)}deg)`;
-      const midX = itemObj.startX + (itemObj.targetX - itemObj.startX) * 0.42;
-      const midY = itemObj.startY + (itemObj.targetY - itemObj.startY) * 0.42;
-      const midScale = itemObj.startScale + (itemObj.targetScale - itemObj.startScale) * 0.42;
-      const midRot = itemObj.startRot + (itemObj.targetRot - itemObj.startRot) * 0.42;
-      const midTransform = `translate3d(${midX.toFixed(1)}px, ${midY.toFixed(1)}px, 0) scale(${midScale.toFixed(3)}) rotate(${midRot.toFixed(2)}deg)`;
+      const elapsed = Math.max(0, Number(itemObj.elapsed) || 0);
+      const duration = Math.max(0.1, Number(itemObj.duration) || 1.0);
+      const remainingSec = Math.max(0.05, duration - elapsed);
+
+      let keyframes;
+      if (elapsed > 0.005) {
+        const progress = Math.min(elapsed / duration, 0.99);
+        const ease = 1 - Math.pow(1 - progress, 3);
+        const curX = itemObj.startX + (itemObj.targetX - itemObj.startX) * ease;
+        const curY = itemObj.startY + (itemObj.targetY - itemObj.startY) * ease;
+        const curScale = itemObj.startScale + (itemObj.targetScale - itemObj.startScale) * ease;
+        const curRot = itemObj.startRot + (itemObj.targetRot - itemObj.startRot) * ease;
+        const curOpacity = Math.min(progress / 0.16, 1.0);
+        const curTransform = `translate3d(${curX.toFixed(1)}px, ${curY.toFixed(1)}px, 0) scale(${curScale.toFixed(3)}) rotate(${curRot.toFixed(2)}deg)`;
+        keyframes = [
+          { transform: curTransform, opacity: Number(curOpacity.toFixed(3)), offset: 0 },
+          { transform: endTransform, opacity: 1, offset: 1 }
+        ];
+      } else {
+        const startTransform = `translate3d(${itemObj.startX.toFixed(1)}px, ${itemObj.startY.toFixed(1)}px, 0) scale(${itemObj.startScale.toFixed(3)}) rotate(${itemObj.startRot.toFixed(2)}deg)`;
+        const midX = itemObj.startX + (itemObj.targetX - itemObj.startX) * 0.42;
+        const midY = itemObj.startY + (itemObj.targetY - itemObj.startY) * 0.42;
+        const midScale = itemObj.startScale + (itemObj.targetScale - itemObj.startScale) * 0.42;
+        const midRot = itemObj.startRot + (itemObj.targetRot - itemObj.startRot) * 0.42;
+        const midTransform = `translate3d(${midX.toFixed(1)}px, ${midY.toFixed(1)}px, 0) scale(${midScale.toFixed(3)}) rotate(${midRot.toFixed(2)}deg)`;
+        keyframes = [
+          { transform: startTransform, opacity: 0, offset: 0 },
+          { transform: midTransform, opacity: 1, offset: 0.16 },
+          { transform: endTransform, opacity: 1, offset: 1 }
+        ];
+      }
 
       try {
-        const remainingSec = Math.max(0.05, itemObj.duration - itemObj.elapsed);
         const anim = itemObj.element.animate(
-          [
-            { transform: startTransform, opacity: 0, offset: 0 },
-            { transform: midTransform, opacity: 1, offset: 0.16 },
-            { transform: endTransform, opacity: 1, offset: 1 }
-          ],
+          keyframes,
           {
             duration: Math.round(remainingSec * 1000),
             easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
@@ -2592,23 +2739,24 @@
       recordShownMedia(ready);
 
       const media = ready.media;
-      const aspect = ready.aspect;
+      const aspect = Number(ready.aspect) > 0 ? Number(ready.aspect) : 1.0;
 
       const minS = Math.min(POLAROID_MIN_SIZE, POLAROID_MAX_SIZE);
       const maxS = Math.max(POLAROID_MIN_SIZE, POLAROID_MAX_SIZE);
       const randomBaseSize = minS + Math.random() * (maxS - minS);
 
-      let imgW, imgH;
+      let rawImgW, rawImgH;
       if (aspect >= 1) {
-        imgW = randomBaseSize;
-        imgH = randomBaseSize / aspect;
+        rawImgW = randomBaseSize;
+        rawImgH = randomBaseSize / aspect;
       } else {
-        imgH = randomBaseSize;
-        imgW = randomBaseSize * aspect;
+        rawImgH = randomBaseSize;
+        rawImgW = randomBaseSize * aspect;
       }
 
-      const totalW = Math.round(imgW + POLAROID_PAD_SIDE * 2);
-      const totalH = Math.round(imgH + POLAROID_PAD_TOP + POLAROID_PAD_BOTTOM);
+      const totalW = Math.round(rawImgW + POLAROID_PAD_SIDE * 2);
+      const totalH = Math.round(rawImgH + POLAROID_PAD_TOP + POLAROID_PAD_BOTTOM);
+      const actualImgW = Math.max(1, totalW - POLAROID_PAD_SIDE * 2);
 
       const landing = chooseSmartLandingSpot(totalW, totalH);
       const targetRot = (Math.random() - 0.5) * 28;
@@ -2630,14 +2778,16 @@
       media.className = 'polaroid-img';
       wrapper.appendChild(media);
 
+      const captionMetrics = computePolaroidCaptionMetrics(actualImgW, POLAROID_PAD_BOTTOM, ready.artistTags);
       const captionEl = document.createElement('div');
       captionEl.className = 'polaroid-caption';
+      captionEl.style.fontSize = `${captionMetrics.fontPx}px`;
       const bySpan = document.createElement('span');
       bySpan.className = 'polaroid-by';
-      bySpan.textContent = 'By:';
+      bySpan.textContent = captionMetrics.prefix;
       const artistSpan = document.createElement('span');
       artistSpan.className = 'polaroid-artist';
-      artistSpan.textContent = formatPolaroidArtistText(ready.artistTags);
+      artistSpan.textContent = captionMetrics.fittedArtist;
       captionEl.appendChild(bySpan);
       captionEl.appendChild(artistSpan);
       wrapper.appendChild(captionEl);
@@ -2654,6 +2804,7 @@
         element: wrapper,
         mediaElement: media,
         artistTags: String(ready.artistTags || ''),
+        aspect,
         isVideo: ready.isVideo,
         isAnimated: ready.isAnimated,
         totalW,
@@ -2673,7 +2824,6 @@
         landedDone: false
       };
 
-      markCoverageForLandedItem(itemObj);
       fallingItems.push(itemObj);
 
       if (VSYNC_ENABLED) {
@@ -5932,6 +6082,8 @@
               if (arr === polaroidItems && item.element) {
                 item.element.style.transform =
                   `translate3d(${item.targetX.toFixed(1)}px, ${item.targetY.toFixed(1)}px, 0) scale(1) rotate(${item.targetRot.toFixed(2)}deg)`;
+              } else if (arr === fallingItems && VSYNC_ENABLED && item.dropAnim) {
+                launchPolaroidWaapiDrop(item);
               }
             }
           }

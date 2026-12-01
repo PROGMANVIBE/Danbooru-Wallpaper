@@ -34,43 +34,43 @@ const FILE_LIST: { key: FileKey; path: string; label: string; desc: string }[] =
     key: 'danbooru_service.py',
     path: '/updated_files/danbooru_service.py',
     label: 'danbooru_service.py',
-    desc: 'v2.3.15 service resolving all 12 Principal Audit findings: explicit 64-bit ctypes signatures on ShowWindow & SetForegroundWindow, TOPOLOGY_LOCK & _RESYNC_LOCK display hotplug synchronization, exact HTTP Range byte-0 slicing & mid-stream 64-byte preflight verification, fail-closed DoHSNIHTTPSConnection & HybridDoHSession._lock, wrap-around Page-1 backoff, legacy project.json normalization, Tkinter timer cleanup, and AppResourceMonitor PDH handle finalizers.',
+    desc: 'v2.4.0 service with DanbooruWallpaperService/2.4.0 User-Agent, explicit 64-bit ctypes signatures, TOPOLOGY_LOCK & _RESYNC_LOCK display hotplug synchronization, exact HTTP Range byte-0 slicing & mid-stream 64-byte preflight verification, fail-closed DoHSNIHTTPSConnection & HybridDoHSession._lock, and AppResourceMonitor PDH handle finalizers.',
   },
   {
     key: 'index.html',
     path: '/updated_files/index.html',
     label: 'index.html',
-    desc: 'v2.3.15 WebView2 renderer restoring #masonryLoadingOverlay.active & .fade-out CSS rules + #stage.masonry-black-mode alias, GIF preloader AbortController & full pause guards, Polaroid freeze-snapshot z-order sorting & viewport resize live-stack re-projection, createMediaElementFromDescriptor inFlightMedia tracking, and pre-staged Masonry reflowPlan viewport/gap/layout validation stamps.',
+    desc: 'v2.4.0 WebView2 renderer featuring 30%-reduced Polaroid white borders & chin (8.4px / 23.8px), 35%-smaller baseline "By: <artist>" caption with dynamic media-dimension scaling & auto-shrink fitting (computePolaroidCaptionMetrics, line-height: 1.35), 70% shadow reduction on landed DOM & baked canvas Polaroids, rotated in-flight landing-spot reservation, and mid-drop WAAPI resumption.',
   },
   {
     key: 'project.json',
     path: '/updated_files/project.json',
     label: 'project.json',
-    desc: 'v2.3.15 wallpaper configuration schema synchronized 1:1 with get_default_properties_dict() and SettingsDialog.NUMERIC_SPECS.',
+    desc: 'v2.4.0 wallpaper configuration schema synchronized 1:1 with get_default_properties_dict() and SettingsDialog.NUMERIC_SPECS.',
   },
   {
     key: 'README.md',
     path: '/updated_files/README.md',
     label: 'README.md',
-    desc: 'v2.3.15 README documenting PyInstaller single-instance protection & duplicate-launch Settings window handoff, Windows 11 24H2+ HDMI hotplug recovery, SHELLDLL_DefView icon scale guard, and security hardening.',
+    desc: 'v2.4.0 README documenting Polaroid display refinements, PyInstaller single-instance protection & duplicate-launch Settings window handoff, Windows 11 24H2+ HDMI hotplug recovery, and security hardening.',
   },
   {
     key: 'FAQs.md',
     path: '/updated_files/FAQs.md',
     label: 'FAQs.md',
-    desc: 'Easy-to-understand Frequently Asked Questions covering purpose, open-source safety, Windows Smart App Control grey-screen troubleshooting, installation, display modes, multi-monitor hotplug, tag search, credentials, and gaming performance.',
+    desc: 'v2.4.0 Frequently Asked Questions covering purpose, open-source safety, Windows Smart App Control grey-screen troubleshooting, installation, display modes, multi-monitor hotplug, tag search, credentials, and gaming performance.',
   },
   {
     key: 'GLOSSARY.md',
     path: '/updated_files/GLOSSARY.md',
     label: 'GLOSSARY.md',
-    desc: 'Standalone Application Logs Glossary documenting all Normal Operation, User Interaction (including duplicate launch handoff), and Error/Security/Warning log prefixes.',
+    desc: 'v2.4.0 Application Logs Glossary documenting all Normal Operation, User Interaction (including duplicate launch handoff), and Error/Security/Warning log prefixes.',
   },
   {
     key: 'CHANGELOG.md',
     path: '/updated_files/CHANGELOG.md',
     label: 'CHANGELOG.md',
-    desc: 'Formalized release notes across all versions (v2.0.0 – v2.3.15), including the v2.3.15 Principal Systems, Concurrency, Rendering & Security Audit Remediation.',
+    desc: 'Formalized release notes across all versions (v2.0.0 – v2.4.0), including the v2.4.0 Polaroid Display Refinements & Polaroid Codebase Audit.',
   },
   {
     key: 'build-release.yml',
@@ -279,6 +279,15 @@ const SECURITY_AUDIT_ITEMS = [
 ];
 
 const FEATURE_SUMMARY_ITEMS = [
+  {
+    id: 'POLAROID-AUDIT (v2.4.0)',
+    severity: 'v2.4.0 POLAROID DISPLAY MARGIN, DYNAMIC CAPTION SCALING, 70% SHADOW REDUCTION & CODEBASE AUDIT',
+    file: 'index.html, danbooru_service.py, CHANGELOG.md, README.md, FAQs.md & GLOSSARY.md',
+    issue: 'Reduce Polaroid White Margins by 30%, Reduce & Dynamically Scale "By: <artist>" Caption by 35% Without Clipping, Reduce Landed/Baked Shadows by 70%, and Audit Polaroid Pipeline',
+    cause:
+      'User requested four Polaroid enhancements and a full Polaroid section codebase audit for v2.4.0: (1) Reduce the white margins of the Polaroids by 30% including the bottom section; (2) Reduce the font of the "By: <artist>" caption at the bottom of the Polaroid by 35%; (3) Verify that "By: <artist>" is displayed without letters being cut off on both width and length, and scale its size with the available space from different media dimensions; and (4) Reduce the transparent shadow on the Polaroids by 70% once they have finished the dropping animation and have been baked into the background.',
+    fix: 'Implemented all 4 Polaroid improvements and resolved 4 Polaroid audit items: (1) Reduced POLAROID_PAD_SIDE and POLAROID_PAD_TOP by 30% (12px -> 8.4px), POLAROID_PAD_BOTTOM by 30% (34px -> 23.8px), and COVERAGE_INSET_PX by 30% (8px -> 5.6px); (2) Added computePolaroidCaptionMetrics() shared between DOM and Canvas 2D, anchoring baseline font size at 7.8px (-35% from 12px at 240px reference width), scaling proportionally with available media width (capped at 56% of chin height with line-height: 1.35 for full ascender/descender clearance), and auto-shrinking long multi-artist names via 2D measureText() so letters never clip horizontally or vertically; (3) Reduced landed DOM shadow by 70% (rgba(0,0,0,0.156) / rgba(0,0,0,0.096)) and baked canvas shadow by 70% (rgba(0,0,0,0.048) outer / rgba(0,0,0,0.084) inner); and (4) Audited Polaroid lifecycle: removed premature spawn-time markCoverageForLandedItem() to prevent mid-air occlusion pruning, added rotated isGridCellTargetedByFallingItem() spot reservation, added mid-drop WAAPI resumption on V-Sync toggle/viewport resize, and unified bakePolaroidToCanvas() & renderFreezeSnapshot() with clipped drawCoverMedia().',
+  },
   {
     id: 'AUDIT-PRINCIPAL (v2.3.15)',
     severity: '12 VERIFIED PRINCIPAL SYSTEMS, CONCURRENCY, RENDERING & SECURITY AUDIT FIXES',
@@ -971,10 +980,10 @@ export default function App() {
         <div>
           <h1 className="text-base font-bold tracking-tight flex items-center gap-2">
             <LayoutGrid className="w-5 h-5 text-blue-500" />
-            Danbooru Wallpaper Suite v2.3.15 — Principal Systems, Concurrency, Rendering &amp; Security Audit Remediation
+            Danbooru Wallpaper Suite v2.4.0 — Polaroid Display Refinements &amp; Complete Polaroid Codebase Audit
           </h1>
           <p className={`text-xs mt-0.5 ${isDark ? 'text-zinc-400' : 'text-zinc-600'}`}>
-            12 Verified Audit Fixes Applied • 64-Bit ctypes Guard • TOPOLOGY_LOCK Hotplug Sync • Masonry Box Overlay CSS • Fail-Closed DoH &amp; Exact HTTP Range
+            -30% Polaroid White Margins (8.4px / 23.8px) • -35% Dynamic Width-Scaled &amp; Auto-Fitted Artist Caption • -70% Landed &amp; Baked Shadow Opacity • Full Polaroid Audit
           </p>
         </div>
 
@@ -1145,22 +1154,19 @@ export default function App() {
             >
               <div className="font-semibold flex items-center gap-1.5 text-emerald-500">
                 <Wrench className="w-3.5 h-3.5" />
-                Verified v2.3.14 Updates
+                Verified v2.4.0 Updates
               </div>
               <div>
-                • <strong>Pre-Import Win32 Named Mutex</strong>: Acquires <code>Local\DanbooruWallpaper_SingleInstance_Mutex_v1</code> before heavy imports and terminates duplicates via <code>os._exit(0)</code>.
+                • <strong>30% Slimmer Polaroid Margins</strong>: Reduced side/top white borders from <code>12px</code> to <code>8.4px</code> and bottom chin from <code>34px</code> to <code>23.8px</code>.
               </div>
               <div>
-                • <strong>Duplicate Launch Settings Handoff</strong>: Launching <code>.exe</code> again signals the primary instance via <code>SetEvent</code> to open and focus Settings via <code>SetForegroundWindow</code>.
+                • <strong>35% Smaller Dynamic Artist Caption</strong>: Scales baseline <code>7.8px</code> font with card width, auto-shrinks long names via <code>measureText()</code>, and uses <code>line-height: 1.35</code> so letters never clip.
               </div>
               <div>
-                • <strong>Exclusive TCP Port 8088</strong>: Replaces Windows <code>SO_REUSEADDR</code> with <code>SO_EXCLUSIVEADDRUSE</code> while preserving multi-monitor shared <code>TAG_POOLS</code> deduplication.
+                • <strong>70% Landed &amp; Baked Shadow Reduction</strong>: Settles shadow opacity by 70% upon landing (<code>0.156</code> / <code>0.096</code>) and on canvas bake (<code>0.048</code> / <code>0.084</code>).
               </div>
               <div>
-                • <strong>Slideshow &amp; Masonry UI Cleanup</strong>: Removed bottom text description lines (<code>slide_note</code> &amp; <code>masonry_note</code>) from Slideshow and Masonry display settings.
-              </div>
-              <div>
-                • <strong>Hotplug Watchdog &amp; Resync Displays</strong>: Auto-detects 3rd screen hotplugs, coexists with <code>Glass-Pane</code>, and adds a <code>Resync Displays</code> button in Settings &amp; Tray.
+                • <strong>Polaroid Pipeline Audit</strong>: Deferred occlusion marking until landing, added rotated in-flight spot reservation, and unified cover-crop canvas baking.
               </div>
             </div>
           </aside>
@@ -1215,7 +1221,7 @@ export default function App() {
             <div>
               <h2 className="text-sm font-bold flex items-center gap-2">
                 <Monitor className="w-4 h-4 text-blue-500" />
-                Interactive Simulation of SettingsDialog &rarr; Display Tab (v2.3.3)
+                Interactive Simulation of SettingsDialog &rarr; Display Tab (v2.4.0)
               </h2>
               <p className={`text-xs mt-0.5 ${isDark ? 'text-zinc-400' : 'text-zinc-600'}`}>
                 Test clicking <strong>Saved Searches ▾</strong> (between Page/Pool status &amp; Refresh) to open the full-width dropdown with <strong>Save Search Tags</strong>, <strong>🗑</strong> trash-can delete buttons, continuous horizontal marquee scrolling, and the 2-second <strong>&quot;Saved Search Tags already exists&quot;</strong> toast. Also inspect the Dark Mode tabs with a <strong>1px white outline</strong> and <strong>2px gap</strong>.
@@ -2214,7 +2220,7 @@ export default function App() {
           >
             <h2 className="text-sm font-bold flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 text-blue-500" />
-              v2.3.5 Security, Memory &amp; 64-Bit Ctypes Audit + Requirements Implementation Summary
+              v2.4.0 Polaroid Audit, Security, Memory &amp; 64-Bit Ctypes Audit + Requirements Implementation Summary
             </h2>
           </div>
 

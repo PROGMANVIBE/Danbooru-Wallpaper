@@ -1,4 +1,4 @@
-# Frequently Asked Questions (FAQs)
+# Frequently Asked Questions (FAQs) — v2.4.0
 
 ### Q: Why does this application exist?
 **A:** I originally created this application for personal use because I wanted an easy way to stream Danbooru's 17+ million free artwork, animated GIF, and video files directly as my desktop wallpaper. It makes your desktop feel alive when you never know what artwork you are going to get next, and Danbooru's huge collection of scenery and background art works wonderfully for this purpose.
@@ -25,7 +25,7 @@
 **A:** The application runs quietly in the Windows System Tray next to your clock in the bottom-right corner of your taskbar. Look for the brown cardboard box icon and left-click it to open the Application Settings window, or right-click it for a quick menu to open Settings, Resync Displays, or Exit the program. If the program is already running and you double-click `DanbooruWallpaper.exe` again, it will automatically bring the Settings window to the front instead of starting a second copy.
 
 ### Q: What are the four Display Modes?
-**A:** You can choose from four visual styles for each monitor in the Display tab. Scrolling Slideshow (`scroll`) smoothly scrolls images and videos across your desktop Left, Right, Up, or Down with adjustable speed and spacing. Polaroid (`polaroid`) drops framed artwork onto your desktop like a stack of Polaroid photos with a `By: <artist>` label in the bottom-left corner. Fullscreen Slideshow (`slideshow`) displays one full-screen artwork or video at a time matched to your monitor's orientation and fades smoothly to the next one on a timer. Masonry (`masonry`) fills your screen with a dynamic collage grid of uncropped artwork in either a Mondrian puzzle layout or horizontal Rows where tiles flip to reveal new images.
+**A:** You can choose from four visual styles for each monitor in the Display tab. Scrolling Slideshow (`scroll`) smoothly scrolls images and videos across your desktop Left, Right, Up, or Down with adjustable speed and spacing. Polaroid (`polaroid`) drops framed artwork onto your desktop like a stack of Polaroid photos with slimmer white borders, a dynamically scaled `By: <artist>` label in the bottom-left corner, and subtle settled background shadows. Fullscreen Slideshow (`slideshow`) displays one full-screen artwork or video at a time matched to your monitor's orientation and fades smoothly to the next one on a timer. Masonry (`masonry`) fills your screen with a dynamic collage grid of uncropped artwork in either a Mondrian puzzle layout or horizontal Rows where tiles flip to reveal new images.
 
 ### Q: Can I use different wallpapers and settings on multiple monitors?
 **A:** Yes. In the Display tab, use the Select Screen dropdown at the top to pick any connected monitor. Each monitor can have its own display mode, search tags, frame rate, and on/off switch.

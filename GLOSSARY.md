@@ -1,4 +1,4 @@
-# Application Logs Glossary
+# Application Logs Glossary (v2.4.0)
 
 This glossary explains every log prefix and message that can appear in the **Logs** tab of the Application Settings window (also accessible in-app by clicking the **Glossary** button on the **Logs** tab).
 

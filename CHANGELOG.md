@@ -8,6 +8,34 @@ All notable changes to the **Danbooru Wallpaper Application** are documented in 
 
 ---
 
+## v2.4.0 — Polaroid Display Margin, Dynamic Caption Scaling, Landed/Baked Shadow Reduction & Polaroid Codebase Audit
+
+### Summary
+This update refines the **Polaroid** display mode to showcase more artwork per card with cleaner typography and softer background layering. The white Polaroid borders and bottom chin are now 30% slimmer, the `"By: <artist>"` caption uses a 35% smaller baseline font that dynamically scales with card dimensions and automatically shrinks long artist names so letters are never cut off horizontally or vertically, and the drop shadow is reduced by 70% once a Polaroid finishes dropping and bakes into the background. A full audit of the Polaroid rendering codebase was also completed to ensure zero visual or lifecycle regressions.
+
+### Add or Changed
+- **30% Slimmer Polaroid White Borders & Bottom Chin**: Reduced the top, left, and right white margins by 30% (`12px` $\rightarrow$ `8.4px`) and the bottom caption chin by 30% (`34px` $\rightarrow$ `23.8px`), giving each Polaroid photo a sleeker frame and greater artwork area.
+- **35% Smaller Baseline `"By: <artist>"` Font with Dynamic Dimension Scaling & Auto-Fit**: Reduced the baseline caption font size by 35% (`12px` $\rightarrow$ `7.8px` at reference width), allowed the caption to scale proportionally with available space across different media dimensions and card sizes, and automatically shrank the font when long multi-artist names would exceed the card width.
+- **Eliminated Vertical & Horizontal Letter Clipping**: Expanded the caption line-height box (`1.35`) and capped vertical font growth at `56%` of the chin height (`13.33px` inside the `23.8px` chin) so descenders (`g`, `y`, `p`, `q`, `j`, `_`) and ascenders are never cut off on either width or length.
+- **70% Shadow Opacity Reduction on Landed & Baked Polaroids**: Reduced the transparent drop shadow by 70% as soon as a Polaroid finishes its drop animation (`rgba(0, 0, 0, 0.156)` / `rgba(0, 0, 0, 0.096)` in DOM) and when baked onto the background canvas (`rgba(0, 0, 0, 0.048)` outer ambient / `rgba(0, 0, 0, 0.084)` inner contact), preventing dark shadow build-up as cards stack and eliminating any shadow pop at the moment of canvas baking.
+- **Complete Polaroid Rendering Pipeline Audit**:
+  - Synchronized DOM and Canvas 2D caption metrics via a shared offscreen 2D measurement helper (`computePolaroidCaptionMetrics`) so live DOM Polaroids and baked canvas Polaroids render identical text sizing and spacing.
+  - Prevented mid-air falling Polaroids from prematurely marking underlying landed cards as 100% occluded before the falling card lands, while adding rotated in-flight landing-zone reservation (`isGridCellTargetedByFallingItem`) so rapid drops and `Fill Screen` bursts still spread evenly across uncovered screen areas.
+  - Added mid-drop WAAPI interpolation resumption (`launchPolaroidWaapiDrop`) when toggling V-Sync On or resizing a monitor while a Polaroid is actively falling.
+  - Unified `bakePolaroidToCanvas()` and `renderFreezeSnapshot()` with clipped `drawCoverMedia()` and rounded shadow frames for 1:1 visual parity with `.polaroid-img { object-fit: cover }`.
+
+### Removed
+- **Fixed-Size `12px` Polaroid Caption & Unreduced Baked Canvas Shadows**: Replaced the static `12px` (`line-height: 1`) caption style and heavy `0.16` / `0.28` baked canvas shadow layers.
+
+### Technical
+- **Polaroid Frame, Caption, Shadow & Audit Implementation (`index.html`, `danbooru_service.py`)**:
+  - **[POLAROID-01] 30% White Margin & Chin Reduction (`index.html`)**: Updated `POLAROID_PAD_SIDE = 8.4`, `POLAROID_PAD_TOP = 8.4`, `POLAROID_PAD_BOTTOM = 23.8`, `COVERAGE_INSET_PX = 5.6`, `.polaroid-item { padding: 8.4px 8.4px 23.8px 8.4px; }`, and `.polaroid-caption { left: 8.4px; right: 8.4px; height: 23.8px; }`.
+  - **[POLAROID-02] 35% Font Reduction, Proportional Media-Dimension Scaling & Auto-Shrink (`index.html`)**: Added `POLAROID_BASE_FONT_PX = 7.8` (`12 * 0.65`), `POLAROID_REF_MEDIA_W = 240`, `POLAROID_MIN_AUTO_FIT_FONT_PX = 3.5`, and `computePolaroidCaptionMetrics(maxWidth, chinHeight, rawArtistTags)`. Both `spawnNextPolaroidItem()` (DOM) and `drawPolaroidArtistCaption()` (Canvas 2D) use `computePolaroidCaptionMetrics()` with `line-height: 1.35` and `white-space: pre` prefix spacing so glyphs never clip vertically or horizontally.
+  - **[POLAROID-03] 70% Landed & Baked Shadow Reduction (`index.html`)**: Split `.polaroid-item` landed shadow (`0 10px 26px rgba(0, 0, 0, 0.156), 0 2px 6px rgba(0, 0, 0, 0.096)`) from `.polaroid-item.falling` (`0 10px 26px rgba(0, 0, 0, 0.52), 0 2px 6px rgba(0, 0, 0, 0.32)`), and reduced `bakePolaroidToCanvas()` / `renderFreezeSnapshot()` landed shadow layers by 70% (`rgba(0, 0, 0, 0.048)` outer ambient and `rgba(0, 0, 0, 0.084)` inner contact).
+  - **[POLAROID-AUDIT] Coverage Timing, Rotated In-Flight Spot Reservation, Mid-Drop WAAPI Resumption & Cover-Crop Parity (`index.html`)**: Removed premature `markCoverageForLandedItem(itemObj)` from `spawnNextPolaroidItem()`, added rotated `isGridCellTargetedByFallingItem()` in `chooseSmartLandingSpot()`, added `elapsed > 0.005` cubic-bezier progress resumption in `launchPolaroidWaapiDrop()` and `performViewportResizeSync()`, and used clipped `drawCoverMedia()` in `bakePolaroidToCanvas()` and `renderFreezeSnapshot()`.
+
+---
+
 ## v2.3.15 — Principal Systems, Concurrency, Rendering & Security Audit Remediation (12 Verified Findings Resolved)
 
 ### Summary
@@ -33,7 +61,7 @@ This update resolves 12 verified engineering audit findings across the Win32 des
   - **[CRITICAL-02] Unsynchronized Multi-Thread Mutation of `CONNECTED_SCREENS` & Concurrent Resync Race (`danbooru_service.py`)**: Added `TOPOLOGY_LOCK = threading.RLock()`, `_RESYNC_LOCK = threading.Lock()`, and `get_connected_screens_snapshot()` to serialize `CONNECTED_SCREENS` reads/mutations and prevent overlapping `resync_all_displays_and_desktop()` calls across the watchdog, Tkinter UI, and tray threads.
   - **[CRITICAL-03] Missing `#masonryLoadingOverlay.active` & `.fade-out` CSS Rules (`index.html`)**: Defined `#masonryLoadingOverlay.active { display: flex; }`, `#masonryLoadingOverlay.fade-out { opacity: 0; transition: opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1); }`, and `#stage.masonry-black-mode .masonry-flip-inner`.
   - **[HIGH-01] `/media` HTTP Range Byte-0 Over-Delivery & Unverified Mid-Stream Range Downgrade (`danbooru_service.py`)**: Sliced expanded byte-0 Range probes (`bytes=0-N` where `N < 63`) back to `N + 1` bytes with matching `Content-Range: bytes 0-N/total` and `Content-Length` headers after 64-byte magic-byte inspection, and added a 64-byte preflight magic-byte verification request for unverified `range_start > 0` seeks.
-  - **[HIGH-02] Fail-Open OS DNS Fallback in `DoHSNIHTTPSConnection.connect` & `HybridDoHSession` Lock (`danbooru_service.py`)**: Raised ` OSError` when `resolve_hostname_doh()` returns `None` or a non-public IPv4 address, and guarded `HybridDoHSession` session recreation and `.using_curl` transitions with `self._lock = threading.RLock()`.
+  - **[HIGH-02] Fail-Open OS DNS Fallback in `DoHSNIHTTPSConnection.connect` & `HybridDoHSession` Lock (`danbooru_service.py`)**: Raised `OSError` when `resolve_hostname_doh()` returns `None` or a non-public IPv4 address, and guarded `HybridDoHSession` session recreation and `.using_curl` transitions with `self._lock = threading.RLock()`.
   - **[HIGH-03] In-Flight GIF `fetch()` Lack of `AbortController` & Missing Pause Guards (`index.html`)**: Added `AbortController` cancellation in `cleanupMediaNode()` and `APP_PAUSED || WALLPAPER_PAUSED` checks across all GIF preloader Promise and `onload` callbacks.
   - **[HIGH-04] Polaroid Freeze-Snapshot Z-Order Inversion & Missing Viewport Resize Live-Stack Re-Projection (`index.html`)**: Sorted `allItems` by ascending `item.id` in `renderFreezeSnapshot()` and proportionally scaled `targetX`/`targetY` and `startX`/`startY` of live Polaroid items in `performViewportResizeSync()`.
   - **[MEDIUM-01] Legacy `scrolldirection` / `searchtags` Normalization, Label Parity & Polaroid `minsize <= maxsize` UI Sync (`danbooru_service.py`)**: Extended `_normalize_project_dict_in_place()`, aligned `NUMERIC_SPECS` labels with `project.json`, and synced the `maxsize` widget variable when `minsize > maxsize` in `SettingsDialog.save_display_settings()`.
