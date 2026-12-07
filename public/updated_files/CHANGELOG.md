@@ -8,6 +8,48 @@ All notable changes to the **Danbooru Wallpaper Application** are documented in 
 
 ---
 
+## v2.4.3 — Per-Page Playback Progress Status Indicator (`✔ Pg <page> (<shown>/<valid>)`) & Status Badge Audit
+
+### Summary
+This update replaces the static `✔ P:<page> (<count> pooled)` status indicator in the **Display** tab—which previously climbed to the 600-item ring-buffer cap and stayed frozen at `600 pooled`—with a live per-page playback progress counter (`✔ Pg <page> (<shown>/<valid>)`, such as `✔ Pg 4 (43/100)`). The status badge now shows the exact Danbooru page currently being displayed on the selected screen along with how many unique posts from that page have been shown out of the total valid posts pulled on that page.
+
+### Add or Changed
+- **Live Per-Page Playback Progress Indicator (`✔ Pg <page> (<shown>/<valid>)`)**: Updated the per-screen status badge in `SettingsDialog` to display `✔ Pg <page> (<shown>/<valid>)` (e.g., `✔ Pg 4 (43/100)`), updating in real time as each artwork is rendered and reported via `/report_shown`.
+- **Per-Post Page Attribution Across Prefetched Pages**: Mapped each pooled post ID to its source Danbooru page (`post_page_map`) and valid page yield (`page_valid_counts`) so that even when the background fetcher proactively prefetches the next page (`< 60` unseen items remaining), the status badge continues reporting the page and progress of the media actually being displayed on screen until the first post from the next page appears.
+- **v2.4.3 User-Agent Alignment**: Updated `build_danbooru_user_agent()` to identify requests as `DanbooruWallpaperService/2.4.3`.
+
+### Removed
+- **Static `(<count> pooled)` Status Badge Suffix**: Removed the `({buf_len} pooled)` label suffix from `self.status_label` after auditing the codebase to verify that `buf_len` is still used internally for pool-readiness checks and no component reads or parses the label text.
+
+### Technical
+- **Per-Page Progress Tracking & Status Label Audit (`danbooru_service.py`)**:
+  - **[STATUS-PAGE-PROGRESS] Per-Post Page Mapping & Screen Shown Counters**: Added bounded `post_page_map: dict[int, int]` and `page_valid_counts: dict[int, int]` to `get_or_create_tag_pool_locked()`, stamped each validated post in `fill_tag_pool()` with `_source_page = target_page`, added `current_display_page: 0` and `shown_post_ids_by_page: dict[int, set[int]]` to `get_screen_runtime_state()`, and implemented `record_screen_displayed_post_locked(screen_id, st, post_id)` invoked on `/report_shown` and initial `/api` seeding.
+  - **[STATUS-AUDIT] Zero-Side-Effect Visual Badge Replacement**: Verified that `self.status_label` is a write-only `tk.Label` widget (`_poll_display_status`) and preserved `buf_len = len(pool.get("posts") or [])` in all readiness and empty-buffer conditional guards (`is_fetching and buf_len == 0`, `p_status.get("status") == "ok" or buf_len > 0`).
+
+---
+
+## v2.4.2 — Long-Session 50,000-ID FIFO Deduplication, True Wrap-Around Tracking & Proactive Pagination
+
+### Summary
+This update eliminates premature repeat media during extended wallpaper sessions by replacing bulk per-screen seen-history wipes with a rolling 50,000-post FIFO memory (`MAX_SEEN_IDS = 50000`), restricting seen-history resets strictly to true end-of-catalog Page 1 wrap-arounds, stepping automatically past pages where all items were filtered out, and raising the proactive background page-refill threshold to 60 unseen posts.
+
+### Add or Changed
+- **50,000-ID Rolling FIFO Deduplication (`MAX_SEEN_IDS = 50,000`)**: Increased unique seen-post memory to `50,000` integer IDs across both shared tag pools and individual screens using paired `set` + FIFO `deque` eviction (`track_pool_post_id_locked` and `track_screen_post_id_locked`), so only the oldest post IDs age out one by one while keeping all active posts in the 600-post sliding pool marked as seen.
+- **Strict End-of-Catalog Wrap-Around Reset Policy**: Added generation-tracked wrap detection (`wrap_generation` on shared pools and `last_wrap_generation` on per-screen state) so a screen only cycles its seen history when Danbooru genuinely runs out of pages for the active search query and wraps back to Page 1—never during transient API cooldowns or mid-pagination.
+- **Automatic Filtered-Page Traversal & Short-Cooldown Wait**: Updated `fill_tag_pool()` to wait out short API interval cooldowns (`<= 3.0s`) during blocking `/api` refills and automatically step forward across consecutive pages when 100% of a page's items are filtered out (such as oversized MP4s).
+- **Proactive 60-Item Background Refill Threshold**: Raised the background page-prefetch trigger from `< 25` to `< 60` remaining unseen posts (`POOL_REFILL_UNSEEN_THRESHOLD = 60`), keeping two full 30-post batches buffered ahead of live playback while preserving the 600-item pool cap (`MAX_POOL_POSTS = 600`).
+
+### Removed
+- **Bulk Per-Screen Seen-History Wipe at 1,400 Posts**: Removed the `if len(screen_seen) > 1400: screen_seen.clear()` reset and unconditional empty-candidate `.clear()` in `/api` that previously caused all 600 buffered posts in `pool["posts"]` to re-queue as "unseen" and stall new page fetches.
+
+### Technical
+- **Long-Session FIFO Seen Tracking & Pagination Continuity (`danbooru_service.py`)**:
+  - **[DEDUP-50K] Unified 50,000-ID FIFO Eviction**: Raised `MAX_SEEN_IDS` from `1800` to `50000`, added `seen_post_order: deque()` and `last_wrap_generation: 0` to `get_screen_runtime_state()`, and implemented `track_screen_post_id_locked(st, post_id)` and `clear_screen_seen_locked(st, pool_wrap_gen)` to maintain 1:1 lockstep between `st["seen_post_ids"]` and `st["seen_post_order"]`.
+  - **[WRAP-GEN] True End-of-Catalog Wrap Generation Tracking**: Added `wrap_generation: 0` to `get_or_create_tag_pool_locked()`, incremented `pool["wrap_generation"]` only on true Page 1 wrap-around (or explicit `force_reset`), and guarded `/api` fallback recycling with `pool_wrap_gen != st.get("last_wrap_generation", 0)`.
+  - **[REFILL-60] Proactive Refill Threshold & Filtered-Page Stepping**: Added `POOL_REFILL_UNSEEN_THRESHOLD = 60` for background `/api` refills and bounded multi-page stepping (`max_page_steps`) in `fill_tag_pool()` when a non-empty upstream page yields 0 usable posts after filtering.
+
+---
+
 ## v2.4.1 — Polaroid 20% Whole-Pixel Margin Reduction & Single Uniform 4px Shadow Footprint
 
 ### Summary

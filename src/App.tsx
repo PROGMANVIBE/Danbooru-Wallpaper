@@ -34,19 +34,19 @@ const FILE_LIST: { key: FileKey; path: string; label: string; desc: string }[] =
     key: 'danbooru_service.py',
     path: '/updated_files/danbooru_service.py',
     label: 'danbooru_service.py',
-    desc: 'v2.4.1 service with DanbooruWallpaperService/2.4.1 User-Agent, explicit 64-bit ctypes signatures, TOPOLOGY_LOCK & _RESYNC_LOCK display hotplug synchronization, exact HTTP Range byte-0 slicing & mid-stream 64-byte preflight verification, fail-closed DoHSNIHTTPSConnection & HybridDoHSession._lock, and AppResourceMonitor PDH handle finalizers.',
+    desc: 'v2.4.3 service with DanbooruWallpaperService/2.4.3 User-Agent, live per-page playback progress status badge (✔ Pg <page> (<shown>/<valid>)), 50,000-ID rolling FIFO deduplication, explicit 64-bit ctypes signatures, and TOPOLOGY_LOCK & _RESYNC_LOCK display hotplug synchronization.',
   },
   {
     key: 'index.html',
     path: '/updated_files/index.html',
     label: 'index.html',
-    desc: 'v2.4.1 WebView2 renderer featuring 20%-reduced whole-pixel Polaroid white borders & chin (7px / 19px), single uniform 4px-maximum shadow band on landed DOM & baked canvas Polaroids (eliminating stepped shadow bands), dynamic media-dimension artist caption scaling & auto-shrink fitting (computePolaroidCaptionMetrics), and rotated in-flight landing-spot reservation.',
+    desc: 'v2.4.3 WebView2 renderer featuring 20%-reduced whole-pixel Polaroid white borders & chin (7px / 19px), single uniform 4px-maximum shadow band on landed DOM & baked canvas Polaroids, dynamic media-dimension artist caption scaling & auto-shrink fitting, and per-post /report_shown playback telemetry.',
   },
   {
     key: 'project.json',
     path: '/updated_files/project.json',
     label: 'project.json',
-    desc: 'v2.4.1 wallpaper configuration schema synchronized 1:1 with get_default_properties_dict() and SettingsDialog.NUMERIC_SPECS.',
+    desc: 'v2.4.3 wallpaper configuration schema synchronized 1:1 with get_default_properties_dict() and SettingsDialog.NUMERIC_SPECS.',
   },
   {
     key: 'README.md',
@@ -70,7 +70,7 @@ const FILE_LIST: { key: FileKey; path: string; label: string; desc: string }[] =
     key: 'CHANGELOG.md',
     path: '/updated_files/CHANGELOG.md',
     label: 'CHANGELOG.md',
-    desc: 'Formalized release notes across all versions (v2.0.0 – v2.4.1), including the v2.4.1 Polaroid 20% Whole-Pixel Margin Reduction & Single Uniform 4px Shadow Footprint.',
+    desc: 'Formalized release notes across all versions (v2.0.0 – v2.4.3), including the v2.4.3 Per-Page Playback Progress Status Indicator (✔ Pg <page> (<shown>/<valid>)) & Status Badge Audit.',
   },
   {
     key: 'build-release.yml',
@@ -279,6 +279,24 @@ const SECURITY_AUDIT_ITEMS = [
 ];
 
 const FEATURE_SUMMARY_ITEMS = [
+  {
+    id: 'STATUS-PROGRESS (v2.4.3)',
+    severity: 'v2.4.3 PER-PAGE PLAYBACK PROGRESS STATUS INDICATOR (✔ Pg <page> (<shown>/<valid>)) & CODEBASE AUDIT',
+    file: 'danbooru_service.py & CHANGELOG.md',
+    issue: 'Replace Static (<count> pooled) Badge with Live Per-Page Playback Progress (e.g. ✔ Pg 4 (43/100)) & Audit Status Label Dependencies',
+    cause:
+      'The previous status badge (✔ P:<page> (<count> pooled)) displayed len(pool["posts"]), which quickly climbed to the 600-item ring buffer cap (MAX_POOL_POSTS = 600) and stayed capped at 600 until the application closed.',
+    fix: 'Added per-post page attribution (post_page_map and page_valid_counts) in fill_tag_pool() and per-screen page shown tracking (current_display_page and shown_post_ids_by_page) updated via record_screen_displayed_post_locked() on /report_shown and /api seeding. Updated SettingsDialog._poll_display_status() to render ✔ Pg {active_page} ({page_shown_count}/{page_valid_total}) and verified via audit that self.status_label is a write-only widget with zero functional side effects when removing (<count> pooled).',
+  },
+  {
+    id: 'DEDUP-50K (v2.4.2)',
+    severity: 'v2.4.2 LONG-SESSION 50,000-ID FIFO DEDUPLICATION, TRUE WRAP-AROUND TRACKING & 60-ITEM REFILL THRESHOLD',
+    file: 'danbooru_service.py & CHANGELOG.md',
+    issue: 'Eliminate Premature Media Repeats During Long Sessions via 50,000-ID FIFO Eviction, Generation-Tracked Page 1 Wrap-Arounds & Proactive 60-Item Background Refills',
+    cause:
+      'Per-screen seen tracking (st["seen_post_ids"]) previously used a plain set that executed screen_seen.clear() at 1,400 items (or on any empty candidate check during a brief API cooldown), causing all 600 posts currently retained in the sliding pool["posts"] buffer to immediately evaluate as "unseen" again and halting new page fetches while re-serving prior pages.',
+    fix: 'Increased MAX_SEEN_IDS to 50,000 for both shared tag pools and per-screen state using paired set + FIFO deque eviction (track_screen_post_id_locked / clear_screen_seen_locked), added wrap_generation tracking so screen_seen only resets on a true end-of-catalog Page 1 wrap-around, added automatic multi-page stepping over all-filtered pages in fill_tag_pool(), and raised POOL_REFILL_UNSEEN_THRESHOLD from 25 to 60 unseen posts.',
+  },
   {
     id: 'POLAROID-REFINE (v2.4.1)',
     severity: 'v2.4.1 POLAROID 20% WHOLE-PIXEL MARGIN REDUCTION (7PX / 19PX) & SINGLE UNIFORM 4PX SHADOW FOOTPRINT',
@@ -989,10 +1007,10 @@ export default function App() {
         <div>
           <h1 className="text-base font-bold tracking-tight flex items-center gap-2">
             <LayoutGrid className="w-5 h-5 text-blue-500" />
-            Danbooru Wallpaper Suite v2.4.1 — Polaroid 20% Whole-Pixel Margins (7px / 19px) &amp; Uniform 4px Shadow
+            Danbooru Wallpaper Suite v2.4.3 — Per-Page Playback Progress Indicator (✔ Pg &lt;page&gt; (&lt;shown&gt;/&lt;valid&gt;))
           </h1>
           <p className={`text-xs mt-0.5 ${isDark ? 'text-zinc-400' : 'text-zinc-600'}`}>
-            -20% Whole-Pixel Polaroid Margins (7px Top/Sides, 19px Bottom) • Single Uniform 4px-Maximum Landed &amp; Baked Shadow • Dynamic Auto-Fitted Artist Caption
+            Live Per-Page Playback Progress (✔ Pg 4 (43/100)) • Per-Post Page Attribution Across Background Prefetches • 50,000-ID Rolling FIFO Deduplication
           </p>
         </div>
 
@@ -1163,16 +1181,16 @@ export default function App() {
             >
               <div className="font-semibold flex items-center gap-1.5 text-emerald-500">
                 <Wrench className="w-3.5 h-3.5" />
-                Verified v2.4.1 Updates
+                Verified v2.4.3 Updates
               </div>
               <div>
-                • <strong>20% Slimmer Whole-Pixel Margins</strong>: Reduced side/top white borders from <code>8.4px</code> to <code>7px</code> and bottom chin from <code>23.8px</code> to <code>19px</code>.
+                • <strong>Per-Page Progress Badge</strong>: Replaces static <code>(&lt;count&gt; pooled)</code> with live <code>✔ Pg 4 (43/100)</code> showing unique posts displayed on the active page out of valid posts pulled.
               </div>
               <div>
-                • <strong>Single Uniform 4px Shadow Band</strong>: Eliminated stepped shadow layers on baked &amp; landed Polaroids, capping maximum shadow thickness at <code>4px</code> (<code>1px</code> top, <code>2px</code> sides, <code>4px</code> bottom).
+                • <strong>Prefetch-Safe Page Attribution</strong>: Maps each post ID to its source Danbooru page so background prefetches do not prematurely shift the displayed page counter.
               </div>
               <div>
-                • <strong>Dynamic Artist Caption Auto-Fit</strong>: Scales baseline <code>7.8px</code> font inside the <code>19px</code> chin and auto-shrinks long names via <code>measureText()</code> so letters never clip.
+                • <strong>Zero-Side-Effect Status Audit</strong>: Verified <code>self.status_label</code> is write-only while preserving internal <code>buf_len</code> readiness guards.
               </div>
             </div>
           </aside>
@@ -1227,7 +1245,7 @@ export default function App() {
             <div>
               <h2 className="text-sm font-bold flex items-center gap-2">
                 <Monitor className="w-4 h-4 text-blue-500" />
-                Interactive Simulation of SettingsDialog &rarr; Display Tab (v2.4.1)
+                Interactive Simulation of SettingsDialog &rarr; Display Tab (v2.4.3)
               </h2>
               <p className={`text-xs mt-0.5 ${isDark ? 'text-zinc-400' : 'text-zinc-600'}`}>
                 Test clicking <strong>Saved Searches ▾</strong> (between Page/Pool status &amp; Refresh) to open the full-width dropdown with <strong>Save Search Tags</strong>, <strong>🗑</strong> trash-can delete buttons, continuous horizontal marquee scrolling, and the 2-second <strong>&quot;Saved Search Tags already exists&quot;</strong> toast. Also inspect the Dark Mode tabs with a <strong>1px white outline</strong> and <strong>2px gap</strong>.
@@ -1508,7 +1526,7 @@ export default function App() {
                       ? '○ Screen Disabled (No Fetch)'
                       : curScreenState.paused
                       ? '⏸ Paused (BG Processes Stopped)'
-                      : '✔ P:1 (84 pooled)'}
+                      : '✔ Pg 4 (43/100)'}
                   </div>
 
                   {/* Center: Saved Searches Button spanning full width between Status Indicator and Refresh Button (h-7) */}
@@ -2226,7 +2244,7 @@ export default function App() {
           >
             <h2 className="text-sm font-bold flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 text-blue-500" />
-              v2.4.1 Polaroid Margin &amp; 4px Shadow Refinement + Security, Memory &amp; 64-Bit Ctypes Audit Summary
+              v2.4.3 Per-Page Playback Progress Status Badge Audit + Security, Memory &amp; 64-Bit Ctypes Audit Summary
             </h2>
           </div>
 

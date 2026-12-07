@@ -1855,20 +1855,22 @@ NAV_BUTTON_COOLDOWN_SEC = 1.0
 PROP_SEQ = 1
 
 MAX_POOL_POSTS = 600
-MAX_SEEN_IDS = 1800
+MAX_SEEN_IDS = 50000
+POOL_REFILL_UNSEEN_THRESHOLD = 60
 MAX_TAG_POOLS = 16
 
 # Shared Tag Pools: canonical_pool_key -> {
 #   "raw_tags": str, "page": int, "posts": list[dict], "seen_post_ids": set[int],
-#   "seen_post_order": deque, "is_fetching": bool, "consecutive_failures": int,
-#   "consecutive_empty_pages": int, "next_allowed_fetch_time": float,
-#   "last_status": {"status": str, "page": int, "count": int}
+#   "seen_post_order": deque, "wrap_generation": int, "is_fetching": bool,
+#   "consecutive_failures": int, "consecutive_empty_pages": int,
+#   "next_allowed_fetch_time": float, "last_status": {"status": str, "page": int, "count": int}
 # }
 TAG_POOLS = OrderedDict()
 
 # Per-Screen Runtime State: screen_id -> {
 #   "epoch": int, "wallpaper_paused": bool, "nav_seq": int, "nav_action": str,
-#   "last_nav_time": float, "seen_post_ids": set[int], "queued_tags": str | None,
+#   "last_nav_time": float, "seen_post_ids": set[int], "seen_post_order": deque,
+#   "last_wrap_generation": int, "queued_tags": str | None,
 #   "last_displayed_post_id": int, "last_displayed_tags": list[tuple[str, int]]
 # }
 SCREEN_RUNTIME_STATE = {}
@@ -1934,10 +1936,10 @@ def build_danbooru_user_agent() -> str:
     https://danbooru.donmai.us/wiki_pages/help:api
     """
     if USERNAME and USER_ID:
-        return f"DanbooruWallpaperService/2.4.1 (by {USERNAME}; user #{USER_ID})"
+        return f"DanbooruWallpaperService/2.4.3 (by {USERNAME}; user #{USER_ID})"
     if USERNAME:
-        return f"DanbooruWallpaperService/2.4.1 (by {USERNAME})"
-    return "DanbooruWallpaperService/2.4.1 (Anonymous Client)"
+        return f"DanbooruWallpaperService/2.4.3 (by {USERNAME})"
+    return "DanbooruWallpaperService/2.4.3 (Anonymous Client)"
 
 
 def create_modern_tls_context() -> ssl.SSLContext:
@@ -2900,9 +2902,13 @@ def get_screen_runtime_state(screen_id: str) -> dict:
             "nav_action": "",
             "last_nav_time": 0.0,
             "seen_post_ids": set(),
+            "seen_post_order": deque(),
+            "last_wrap_generation": 0,
             "queued_tags": None,
             "last_displayed_post_id": 0,
             "last_displayed_tags": [],
+            "current_display_page": 0,
+            "shown_post_ids_by_page": {},
         }
         SCREEN_RUNTIME_STATE[screen_id] = st
     return st
@@ -2942,11 +2948,14 @@ def get_or_create_tag_pool_locked(raw_tags: str) -> tuple[str, dict]:
             "posts": [],
             "seen_post_ids": set(),
             "seen_post_order": deque(),
+            "wrap_generation": 0,
             "is_fetching": False,
             "consecutive_failures": 0,
             "consecutive_empty_pages": 0,
             "next_allowed_fetch_time": 0.0,
             "last_status": {"status": "idle", "page": 0, "count": 0},
+            "post_page_map": {},
+            "page_valid_counts": {},
         }
         TAG_POOLS[pkey] = pool
     else:
@@ -3233,6 +3242,67 @@ def track_pool_post_id_locked(pool: dict, post_id: int):
         if len(seen_order) > MAX_SEEN_IDS:
             oldest = seen_order.popleft()
             seen_set.discard(oldest)
+
+
+def track_screen_post_id_locked(st: dict, post_id: int):
+    seen_set = st["seen_post_ids"]
+    seen_order = st.setdefault("seen_post_order", deque())
+    if post_id not in seen_set:
+        seen_set.add(post_id)
+        seen_order.append(post_id)
+        if len(seen_order) > MAX_SEEN_IDS:
+            oldest = seen_order.popleft()
+            seen_set.discard(oldest)
+
+
+def clear_screen_seen_locked(st: dict, pool_wrap_gen: int | None = None):
+    st["seen_post_ids"].clear()
+    seen_order = st.get("seen_post_order")
+    if isinstance(seen_order, deque):
+        seen_order.clear()
+    else:
+        st["seen_post_order"] = deque()
+    st["current_display_page"] = 0
+    shown_by_page = st.get("shown_post_ids_by_page")
+    if isinstance(shown_by_page, dict):
+        shown_by_page.clear()
+    else:
+        st["shown_post_ids_by_page"] = {}
+    if pool_wrap_gen is not None:
+        st["last_wrap_generation"] = int(pool_wrap_gen)
+
+
+def record_screen_displayed_post_locked(screen_id: str, st: dict, post_id: int):
+    """Updates the per-screen active Danbooru page and unique shown-post count for that page (must be called under DATA_LOCK)."""
+    pid = int(post_id or 0)
+    if pid <= 0:
+        return
+    sc_cfg = get_screen_config(screen_id)
+    raw_tags = sc_cfg.get("properties", {}).get("searchtags", {}).get("value", DEFAULT_TAGS)
+    pkey = canonical_pool_key(raw_tags)
+    pool = TAG_POOLS.get(pkey)
+    if pool is None:
+        return
+    post_page_map = pool.get("post_page_map") or {}
+    p_page = post_page_map.get(pid)
+    if p_page is None:
+        for p in pool.get("posts") or []:
+            if int(p.get("id") or 0) == pid:
+                p_page = p.get("_source_page")
+                break
+    if not p_page:
+        p_page = int((pool.get("last_status") or {}).get("page") or 1)
+    p_page = int(p_page)
+    st["current_display_page"] = p_page
+    shown_by_page = st.setdefault("shown_post_ids_by_page", {})
+    page_set = shown_by_page.get(p_page)
+    if page_set is None:
+        while len(shown_by_page) >= 16:
+            oldest_page_key = next(iter(shown_by_page))
+            shown_by_page.pop(oldest_page_key, None)
+        page_set = set()
+        shown_by_page[p_page] = page_set
+    page_set.add(pid)
 
 
 def extract_and_cache_post_tags_locked(post_dict: dict) -> list[tuple[str, int]]:
@@ -3535,6 +3605,9 @@ def fill_tag_pool(raw_tags: str, wait_if_busy: bool = False, force_reset: bool =
             pool["posts"].clear()
             pool["seen_post_ids"].clear()
             pool["seen_post_order"].clear()
+            pool.setdefault("post_page_map", {}).clear()
+            pool.setdefault("page_valid_counts", {}).clear()
+            pool["wrap_generation"] = int(pool.get("wrap_generation", 0)) + 1
             pool["consecutive_failures"] = 0
             pool["consecutive_empty_pages"] = 0
             pool["next_allowed_fetch_time"] = 0.0
@@ -3546,113 +3619,145 @@ def fill_tag_pool(raw_tags: str, wait_if_busy: bool = False, force_reset: bool =
 
         now = time.time()
         if not force_reset and now < pool["next_allowed_fetch_time"]:
-            return
+            wait_rem = pool["next_allowed_fetch_time"] - now
+            if wait_if_busy and wait_rem <= 3.0:
+                FETCH_CONDITION.wait(timeout=wait_rem)
+                if APP_PAUSED or pool["is_fetching"]:
+                    return
+            else:
+                return
 
         pool["is_fetching"] = True
         target_tags = pool["raw_tags"]
         target_page = pool["page"]
 
     try:
-        if not is_any_enabled_screen_using_pool(pkey) or APP_PAUSED:
-            return
-
-        posts = fetch_danbooru_page(target_tags, target_page)
-
-        if APP_PAUSED:
-            return
-
-        if not posts:
-            if target_page == 1:
-                with DATA_LOCK:
-                    _, pool = get_or_create_tag_pool_locked(target_tags)
-                    pool["consecutive_failures"] += 1
-                    backoff = min(30, max(5, 2 ** pool["consecutive_failures"]))
-                    pool["next_allowed_fetch_time"] = time.time() + backoff
-                    pool["last_status"] = {"status": "error", "page": 1, "count": 0}
-                log_event("error", f"No posts found for '{target_tags}'. Backing off {backoff}s...")
+        max_page_steps = 3 if wait_if_busy else 2
+        for _step_idx in range(max_page_steps):
+            if not is_any_enabled_screen_using_pool(pkey) or APP_PAUSED:
                 return
 
-            with DATA_LOCK:
-                _, pool = get_or_create_tag_pool_locked(target_tags)
-                pool["page"] = 1
-                pool["consecutive_empty_pages"] = 0
-                pool["seen_post_ids"].clear()
-                pool["seen_post_order"].clear()
-            target_page = 1
             posts = fetch_danbooru_page(target_tags, target_page)
+
             if APP_PAUSED:
                 return
+
             if not posts:
+                if target_page == 1:
+                    with DATA_LOCK:
+                        _, pool = get_or_create_tag_pool_locked(target_tags)
+                        pool["consecutive_failures"] += 1
+                        backoff = min(30, max(5, 2 ** pool["consecutive_failures"]))
+                        pool["next_allowed_fetch_time"] = time.time() + backoff
+                        pool["last_status"] = {"status": "error", "page": 1, "count": 0}
+                    log_event("error", f"No posts found for '{target_tags}'. Backing off {backoff}s...")
+                    return
+
                 with DATA_LOCK:
                     _, pool = get_or_create_tag_pool_locked(target_tags)
-                    pool["consecutive_failures"] += 1
-                    backoff = min(30, max(5, 2 ** pool["consecutive_failures"]))
-                    pool["next_allowed_fetch_time"] = time.time() + backoff
-                    pool["last_status"] = {"status": "error", "page": 1, "count": 0}
-                log_event("error", f"No posts found on wrap-around Page 1 for '{target_tags}'. Backing off {backoff}s...")
-                return
+                    pool["page"] = 1
+                    pool["consecutive_empty_pages"] = 0
+                    pool["seen_post_ids"].clear()
+                    pool["seen_post_order"].clear()
+                    pool.setdefault("post_page_map", {}).clear()
+                    pool.setdefault("page_valid_counts", {}).clear()
+                    pool["wrap_generation"] = int(pool.get("wrap_generation", 0)) + 1
+                target_page = 1
+                posts = fetch_danbooru_page(target_tags, target_page)
+                if APP_PAUSED:
+                    return
+                if not posts:
+                    with DATA_LOCK:
+                        _, pool = get_or_create_tag_pool_locked(target_tags)
+                        pool["consecutive_failures"] += 1
+                        backoff = min(30, max(5, 2 ** pool["consecutive_failures"]))
+                        pool["next_allowed_fetch_time"] = time.time() + backoff
+                        pool["last_status"] = {"status": "error", "page": 1, "count": 0}
+                    log_event("error", f"No posts found on wrap-around Page 1 for '{target_tags}'. Backing off {backoff}s...")
+                    return
 
-        new_items = []
-        skipped_large_mp4 = 0
-        with DATA_LOCK:
-            _, pool = get_or_create_tag_pool_locked(target_tags)
-            for p in posts:
-                if not isinstance(p, dict):
-                    continue
-                pid = p.get("id")
-                file_url = p.get("file_url")
-                ext = p.get("file_ext", "").lower()
-                file_size = int(p.get("file_size") or 0)
+            new_items = []
+            skipped_large_mp4 = 0
+            with DATA_LOCK:
+                _, pool = get_or_create_tag_pool_locked(target_tags)
+                for p in posts:
+                    if not isinstance(p, dict):
+                        continue
+                    pid = p.get("id")
+                    file_url = p.get("file_url")
+                    ext = p.get("file_ext", "").lower()
+                    file_size = int(p.get("file_size") or 0)
 
-                if not pid or pid in pool["seen_post_ids"] or not file_url or ext not in ALLOWED_EXTENSIONS:
-                    continue
+                    if not pid or pid in pool["seen_post_ids"] or not file_url or ext not in ALLOWED_EXTENSIONS:
+                        continue
 
-                is_safe_url, verified_ext, _ = validate_safe_media_url(file_url, ext)
-                if not is_safe_url:
-                    continue
+                    is_safe_url, verified_ext, _ = validate_safe_media_url(file_url, ext)
+                    if not is_safe_url:
+                        continue
 
-                if verified_ext == "mp4" and (file_size <= 0 or file_size > MAX_MP4_FILE_SIZE_BYTES):
-                    skipped_large_mp4 += 1
-                    continue
-                if verified_ext != "mp4" and file_size > MAX_IMAGE_FILE_SIZE_BYTES:
-                    continue
+                    if verified_ext == "mp4" and (file_size <= 0 or file_size > MAX_MP4_FILE_SIZE_BYTES):
+                        skipped_large_mp4 += 1
+                        continue
+                    if verified_ext != "mp4" and file_size > MAX_IMAGE_FILE_SIZE_BYTES:
+                        continue
 
-                track_pool_post_id_locked(pool, pid)
-                extract_and_cache_post_tags_locked(p)
+                    track_pool_post_id_locked(pool, pid)
+                    extract_and_cache_post_tags_locked(p)
 
-                safe_url = urllib.parse.quote(file_url, safe="")
-                local_media_endpoint = (
-                    f"http://127.0.0.1:{PORT}/media?url={safe_url}&ext={verified_ext}&size={file_size}"
-                )
-                p["media_url"] = local_media_endpoint
-                p["proxy_url"] = local_media_endpoint
-                new_items.append(p)
+                    safe_url = urllib.parse.quote(file_url, safe="")
+                    local_media_endpoint = (
+                        f"http://127.0.0.1:{PORT}/media?url={safe_url}&ext={verified_ext}&size={file_size}"
+                    )
+                    p["media_url"] = local_media_endpoint
+                    p["proxy_url"] = local_media_endpoint
+                    p["_source_page"] = target_page
+                    new_items.append(p)
 
-            random.shuffle(new_items)
-            pool["posts"].extend(new_items)
-            if len(pool["posts"]) > MAX_POOL_POSTS:
-                pool["posts"] = pool["posts"][-MAX_POOL_POSTS:]
+                page_valid_total = len(new_items)
+                post_page_map = pool.setdefault("post_page_map", {})
+                page_valid_counts = pool.setdefault("page_valid_counts", {})
+                if page_valid_total > 0:
+                    page_valid_counts[target_page] = page_valid_total
+                    while len(page_valid_counts) > 32:
+                        oldest_pg = next(iter(page_valid_counts))
+                        page_valid_counts.pop(oldest_pg, None)
+                    for item in new_items:
+                        item_pid = int(item.get("id") or 0)
+                        if item_pid > 0:
+                            post_page_map[item_pid] = target_page
 
-            pool["page"] = target_page + 1
-            pool["last_status"] = {"status": "ok", "page": target_page, "count": len(new_items)}
-            pool["consecutive_failures"] = 0
+                random.shuffle(new_items)
+                pool["posts"].extend(new_items)
+                if len(pool["posts"]) > MAX_POOL_POSTS:
+                    pool["posts"] = pool["posts"][-MAX_POOL_POSTS:]
+                    if len(post_page_map) > MAX_POOL_POSTS * 2:
+                        retained_ids = {int(x.get("id") or 0) for x in pool["posts"] if x.get("id")}
+                        for stale_pid in [k for k in post_page_map if k not in retained_ids]:
+                            post_page_map.pop(stale_pid, None)
 
-            if len(new_items) == 0:
-                pool["consecutive_empty_pages"] += 1
-                if pool["consecutive_empty_pages"] >= 2:
-                    pool["next_allowed_fetch_time"] = time.time() + 10.0
-                    log_event("fetch", f"Multiple pages returned 0 usable items for '{target_tags}'. Cooling down 10s.")
+                pool["page"] = target_page + 1
+                pool["last_status"] = {"status": "ok", "page": target_page, "count": len(new_items)}
+                pool["consecutive_failures"] = 0
+
+                if len(new_items) == 0:
+                    pool["consecutive_empty_pages"] += 1
+                    if pool["consecutive_empty_pages"] >= 3:
+                        pool["next_allowed_fetch_time"] = time.time() + 10.0
+                        log_event("fetch", f"Multiple pages returned 0 usable items for '{target_tags}'. Cooling down 10s.")
+                    else:
+                        pool["next_allowed_fetch_time"] = time.time() + MIN_API_INTERVAL
                 else:
+                    pool["consecutive_empty_pages"] = 0
                     pool["next_allowed_fetch_time"] = time.time() + MIN_API_INTERVAL
-            else:
-                pool["consecutive_empty_pages"] = 0
-                pool["next_allowed_fetch_time"] = time.time() + MIN_API_INTERVAL
 
-        extra_msg = f" (filtered {skipped_large_mp4} oversized MP4s)" if skipped_large_mp4 else ""
-        log_event(
-            "fetch",
-            f"Fetched and shuffled {len(new_items)} media items (Page {target_page}) into shared pool '{target_tags}'{extra_msg}."
-        )
+            extra_msg = f" (filtered {skipped_large_mp4} oversized MP4s)" if skipped_large_mp4 else ""
+            log_event(
+                "fetch",
+                f"Fetched and shuffled {len(new_items)} media items (Page {target_page}) into shared pool '{target_tags}'{extra_msg}."
+            )
+            if len(new_items) > 0:
+                break
+            target_page += 1
     except Exception as e:
         with DATA_LOCK:
             _, pool = get_or_create_tag_pool_locked(norm_tags)
@@ -3683,7 +3788,7 @@ def ensure_screen_tag_pool_populated_async(screen_id: str, force_reset: bool = F
         _, pool = get_or_create_tag_pool_locked(tags)
         if force_reset:
             st["epoch"] += 1
-            st["seen_post_ids"].clear()
+            clear_screen_seen_locked(st, pool.get("wrap_generation", 0))
             pool["next_allowed_fetch_time"] = 0.0
             should_fetch = not pool["is_fetching"]
         else:
@@ -3708,9 +3813,10 @@ def ensure_all_enabled_screen_pools_populated(force_reset: bool = False):
         pkey = canonical_pool_key(tags)
         with DATA_LOCK:
             st = get_screen_runtime_state(sid)
+            _, pool = get_or_create_tag_pool_locked(tags)
             if force_reset:
                 st["epoch"] += 1
-                st["seen_post_ids"].clear()
+                clear_screen_seen_locked(st, pool.get("wrap_generation", 0))
         if pkey in seen_pools:
             continue
         seen_pools.add(pkey)
@@ -3864,6 +3970,8 @@ class ProxyHandler(BaseHTTPRequestHandler):
 
                 if post_id > 0 or tags_list:
                     st["last_displayed_post_id"] = post_id
+                    if post_id > 0:
+                        record_screen_displayed_post_locked(screen_id, st, post_id)
                     if tags_list:
                         st["last_displayed_tags"] = tags_list
 
@@ -4001,7 +4109,7 @@ class ProxyHandler(BaseHTTPRequestHandler):
                 if st.get("queued_tags"):
                     promoted_tags = st["queued_tags"]
                     st["queued_tags"] = None
-                    st["seen_post_ids"].clear()
+                    clear_screen_seen_locked(st)
 
             if promoted_tags:
                 configured_tags = promoted_tags
@@ -4014,8 +4122,15 @@ class ProxyHandler(BaseHTTPRequestHandler):
                 with DATA_LOCK:
                     _, pool = get_or_create_tag_pool_locked(norm_tags)
                     st = get_screen_runtime_state(screen_id)
+                    pool_wrap_gen = int(pool.get("wrap_generation", 0))
                     screen_seen = st["seen_post_ids"]
+                    if not screen_seen and st.get("last_wrap_generation", 0) != pool_wrap_gen:
+                        st["last_wrap_generation"] = pool_wrap_gen
                     unseen_available = [p for p in pool["posts"] if p.get("id") and p.get("id") not in screen_seen]
+                    if not unseen_available and pool["posts"] and pool_wrap_gen != st.get("last_wrap_generation", 0):
+                        clear_screen_seen_locked(st, pool_wrap_gen)
+                        screen_seen = st["seen_post_ids"]
+                        unseen_available = [p for p in pool["posts"] if p.get("id")]
                     needs_blocking_fill = (len(unseen_available) == 0)
 
                 if needs_blocking_fill:
@@ -4028,22 +4143,23 @@ class ProxyHandler(BaseHTTPRequestHandler):
                 with DATA_LOCK:
                     _, pool = get_or_create_tag_pool_locked(norm_tags)
                     st = get_screen_runtime_state(screen_id)
+                    pool_wrap_gen = int(pool.get("wrap_generation", 0))
                     screen_seen = st["seen_post_ids"]
                     unseen_candidates = [p for p in pool["posts"] if p.get("id") and p.get("id") not in screen_seen]
 
-                    # If this screen has seen all currently cached posts in the shared pool and a fetch didn't add more,
-                    # cycle screen_seen so playback remains continuous while background pagination continues.
-                    if not unseen_candidates and pool["posts"]:
-                        screen_seen.clear()
-                        unseen_candidates = list(pool["posts"])
+                    # Only reset screen_seen when the tag pool genuinely wrapped around to Page 1
+                    # (true end-of-catalog wrap-around), never during transient cooldowns or mid-pagination.
+                    if not unseen_candidates and pool["posts"] and pool_wrap_gen != st.get("last_wrap_generation", 0):
+                        clear_screen_seen_locked(st, pool_wrap_gen)
+                        screen_seen = st["seen_post_ids"]
+                        unseen_candidates = [p for p in pool["posts"] if p.get("id")]
+                    elif st.get("last_wrap_generation", 0) != pool_wrap_gen and not screen_seen:
+                        st["last_wrap_generation"] = pool_wrap_gen
 
                     for candidate in unseen_candidates[:batch_target]:
                         cid = candidate.get("id")
                         if cid:
-                            screen_seen.add(cid)
-                            if len(screen_seen) > 1400:
-                                screen_seen.clear()
-                                screen_seen.add(cid)
+                            track_screen_post_id_locked(st, cid)
                         batch.append(candidate)
 
                     random.shuffle(batch)
@@ -4053,13 +4169,14 @@ class ProxyHandler(BaseHTTPRequestHandler):
                         if first_pid > 0 and first_tags:
                             st["last_displayed_post_id"] = first_pid
                             st["last_displayed_tags"] = first_tags
+                            record_screen_displayed_post_locked(screen_id, st, first_pid)
                             seed_first_post = (first_pid, first_tags)
 
                     active_epoch = st["epoch"]
                     remaining_unseen = sum(1 for p in pool["posts"] if p.get("id") and p.get("id") not in screen_seen)
                     now = time.time()
                     needs_background_refill = (
-                        remaining_unseen < 25
+                        remaining_unseen < POOL_REFILL_UNSEEN_THRESHOLD
                         and not pool["is_fetching"]
                         and now >= pool["next_allowed_fetch_time"]
                     )
@@ -7828,6 +7945,17 @@ class SettingsDialog(tk.Toplevel):
             p_status = dict(pool.get("last_status") or {}) if pool else {}
             buf_len = len(pool.get("posts") or []) if pool else 0
             is_fetching = bool(pool.get("is_fetching", False)) if pool else False
+            page_valid_counts = dict(pool.get("page_valid_counts") or {}) if pool else {}
+            cur_disp_page = int(st.get("current_display_page") or 0)
+            if cur_disp_page > 0 and (cur_disp_page in page_valid_counts or not p_status.get("page")):
+                active_page = cur_disp_page
+            else:
+                active_page = int(p_status.get("page") or 1)
+            page_valid_total = int(page_valid_counts.get(active_page, p_status.get("count") or buf_len))
+            shown_by_page = st.get("shown_post_ids_by_page") or {}
+            page_shown_count = len(shown_by_page.get(active_page) or ())
+            if page_valid_total > 0 and page_shown_count > page_valid_total:
+                page_shown_count = page_valid_total
 
         try:
             pal = THEME_PALETTES[CURRENT_THEME]
@@ -7852,10 +7980,9 @@ class SettingsDialog(tk.Toplevel):
                 fg_c = "#4da3ff" if CURRENT_THEME == "dark" else "#0067c0"
                 txt = "⟳ Fetching tags..."
             elif p_status.get("status") == "ok" or buf_len > 0:
-                page = p_status.get("page", 1)
                 bg_c = "#18331a" if CURRENT_THEME == "dark" else "#dff6dd"
                 fg_c = "#6ccb5f" if CURRENT_THEME == "dark" else "#0f7b0f"
-                txt = f"✔ P:{page} ({buf_len} pooled)"
+                txt = f"✔ Pg {active_page} ({page_shown_count}/{page_valid_total})"
             elif p_status.get("status") == "error":
                 bg_c = "#3d1a1e" if CURRENT_THEME == "dark" else "#fde7e9"
                 fg_c = "#ff8080" if CURRENT_THEME == "dark" else "#a80000"
@@ -8428,10 +8555,10 @@ class SettingsDialog(tk.Toplevel):
         with DATA_LOCK:
             st = get_screen_runtime_state(sid)
             st["queued_tags"] = None
-            get_or_create_tag_pool_locked(new_tags)
+            _, pool = get_or_create_tag_pool_locked(new_tags)
             if tags_changed:
                 st["epoch"] += 1
-                st["seen_post_ids"].clear()
+                clear_screen_seen_locked(st, pool.get("wrap_generation", 0))
             if (not active_pause_fs or not new_enabled) and st.get("fullscreen_paused", False):
                 st["fullscreen_paused"] = False
                 fs_Pause_cleared = True
